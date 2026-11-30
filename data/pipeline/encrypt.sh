@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+    echo "Usage: bash data/pipeline/encrypt.sh <case_id>" >&2
+    exit 1
+fi
+
+CASE_ID="$1"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+CASE_DIR="$REPO_ROOT/data/scenarios/$CASE_ID"
+
+SEVEN_ZIP="${SEVEN_ZIP:-7z}"
+PASSWORD="${EVIDENCE_ARCHIVE_PASSWORD:-infected}"
+
+EVIDENCE_FILE="${CASE_ID}_evidence.json"
+DETECTIONS_FILE="sigma_detections.json"
+ARCHIVE_PATH="$CASE_DIR/${CASE_ID}_data.7z"
+CHECKSUM_PATH="$ARCHIVE_PATH.sha256"
+TEMP_DIR="$(mktemp -d)"
+TEMP_ARCHIVE="$TEMP_DIR/$(basename "$ARCHIVE_PATH")"
+
+trap 'rm -rf "$TEMP_DIR"' EXIT
+
+if ! command -v "$SEVEN_ZIP" >/dev/null 2>&1; then
+    echo "[ERROR] 7-Zip command not found: $SEVEN_ZIP" >&2
+    echo "Install 7-Zip, or set SEVEN_ZIP to its executable path." >&2
+    exit 1
+fi
+
+for file in "$CASE_DIR/$EVIDENCE_FILE" "$CASE_DIR/$DETECTIONS_FILE"; do
+    if [[ ! -f "$file" ]]; then
+        echo "[ERROR] Expected pipeline output not found: $file" >&2
+        exit 1
+    fi
+done
+
+(
+    cd "$CASE_DIR"
+    "$SEVEN_ZIP" a -t7z -mhe=on "-p$PASSWORD" \
+        "$TEMP_ARCHIVE" "$EVIDENCE_FILE" "$DETECTIONS_FILE"
+)
+
+"$SEVEN_ZIP" t "-p$PASSWORD" "$TEMP_ARCHIVE"
+
+mv "$TEMP_ARCHIVE" "$ARCHIVE_PATH"
+sha256sum "$ARCHIVE_PATH" > "$TEMP_DIR/checksum"
+mv "$TEMP_DIR/checksum" "$CHECKSUM_PATH"
+
+echo "[package] Encrypted archive: $ARCHIVE_PATH"
+echo "[package] SHA-256 checksum: $CHECKSUM_PATH"
