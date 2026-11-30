@@ -91,7 +91,9 @@ export function DatasetSelector({
                   padding: '0.45rem 0.65rem',
                   cursor: 'pointer',
                   borderRadius: '0.25rem',
-                  background: isSelected ? 'var(--accent-subtle, rgba(56, 189, 248, 0.16))' : 'transparent',
+                  background: isSelected
+                    ? 'var(--accent-subtle, rgba(56, 189, 248, 0.16))'
+                    : 'transparent',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
