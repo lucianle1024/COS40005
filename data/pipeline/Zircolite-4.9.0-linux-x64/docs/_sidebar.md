@@ -1,6 +1,0 @@
-* [Home](README.md)
-* [Usage](Usage.md)
-* [Advanced](Advanced.md)
-* [Zircolite Viewer](Viewer.md)
-* [Internals](Internals.md)
-* [Benchmark](Benchmark.md)
