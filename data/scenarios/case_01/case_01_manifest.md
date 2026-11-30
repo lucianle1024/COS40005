@@ -6,7 +6,9 @@
 - **Log Feeds:** Microsoft-Windows-Sysmon/Operational, Microsoft-Windows-Security-Auditing, Microsoft-Windows-PowerShell/Operational
 - **Target Host:** `WORKSTATION5.theshire.local`
 - **Compromised User:** `THESHIRE\pgustavo`
-- **Row Count:** ~350 bounded events
+- **Raw Dataset File:** `empire_launcher_vbs_2020-09-04160940.json` (2,067 events)
+- **Evidence File:** `case_01_evidence.json` (922 events; latest recorded run)
+- **Detection File:** `sigma_detections.json` (21 Zircolite detections; bundled ruleset, v4.9.0)
 
 ---
 
