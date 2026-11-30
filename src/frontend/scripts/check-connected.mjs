@@ -27,6 +27,16 @@ try {
   await first.goto(baseUrl);
   await first.getByRole('link', { name: 'Human only', exact: true }).click();
   await first.getByText('350 records', { exact: true }).waitFor();
+  const created = await (await openedSession).json();
+  const humanSession = new URL(first.url()).searchParams.get('session');
+  assert.ok(humanSession);
+  await first.goto(baseUrl);
+  await first.getByRole('link', { name: 'Resume investigation' }).waitFor();
+  assert.equal(await first.getByRole('link', { name: 'AI only', exact: true }).count(), 0);
+  await first.goto(baseUrl + '/?case=case_01&mode=C');
+  await first.getByText('350 records', { exact: true }).waitFor();
+  assert.equal(new URL(first.url()).searchParams.get('session'), humanSession);
+  assert.equal(await first.getByRole('region', { name: 'AI advice' }).count(), 0);
 
   const records = first.getByRole('region', { name: 'Evidence records' });
   const layout = await records.evaluate((list) => {
@@ -58,7 +68,7 @@ try {
   const event = response.request().postDataJSON();
   assert.deepEqual(await response.json(), event);
   assert.equal(event.event_type, 'evidence_view');
-  assert.equal(event.session_id, (await (await openedSession).json()).id);
+  assert.equal(event.session_id, created.id);
   assert.deepEqual(event.metadata, { evidence_id: 'EVENT-39' });
   assert.ok(Number.isInteger(event.elapsed_ms) && event.elapsed_ms >= 0);
   assert.match(event.occurred_at_utc, /Z$/);
@@ -103,6 +113,7 @@ try {
   }, attempt);
   await second.goto(first.url());
   const otherReasoning = second.getByRole('textbox', { name: 'Your reasoning' });
+  assert.equal(await otherReasoning.inputValue(), 'Initial Case 1 draft');
   await otherReasoning.fill('Submitted from the other tab');
   await second.getByRole('button', { name: 'Finalise findings' }).click();
   await second.getByRole('button', { name: 'Confirm finalisation' }).click();
@@ -180,9 +191,22 @@ try {
   await registry
     .getByRole('textbox', { name: 'Your revision for registry' })
     .fill('Checked registry evidence.');
+  await combined.route('**/sessions/*/draft', (route) => route.abort());
+  await combined.getByRole('button', { name: 'Save draft' }).click();
+  await combined.getByRole('alert').waitFor();
+  assert.equal(
+    await registry.getByRole('textbox', { name: 'Your revision for registry' }).inputValue(),
+    'Checked registry evidence.',
+  );
+  await combined.unroute('**/sessions/*/draft');
   await registry.getByRole('button', { name: 'Add to findings' }).click();
   await combined.getByRole('button', { name: 'Save draft' }).click();
   await combined.locator('.save-status').getByText('Saved on server', { exact: true }).waitFor();
+  await combined.reload();
+  assert.equal(
+    await registry.getByRole('textbox', { name: 'Your revision for registry' }).inputValue(),
+    'Checked registry evidence.',
+  );
   assert.equal(
     await registry
       .getByRole('button', { name: 'Revise', exact: true })
@@ -202,6 +226,10 @@ try {
   );
   await combined.reload();
   assert.equal(
+    await registry.getByRole('textbox', { name: 'Your revision for registry' }).isEnabled(),
+    false,
+  );
+  assert.equal(
     await combined.getByRole('textbox', { name: 'Your reasoning' }).inputValue(),
     'Checked registry evidence.',
   );
@@ -209,6 +237,19 @@ try {
     await registry.getByRole('button', { name: 'Accept', exact: true }).isEnabled(),
     false,
   );
+
+  const automated = await context.newPage();
+  await automated.goto(baseUrl + '/?case=case_01&mode=B');
+  await automated.getByRole('heading', { name: 'Automated output' }).waitFor();
+  await automated.getByText('Finalised on server', { exact: true }).waitFor();
+  assert.equal(await automated.getByRole('textbox', { name: 'Your reasoning' }).count(), 0);
+  const fixedSession = new URL(automated.url());
+  fixedSession.searchParams.set('mode', 'C');
+  await automated.goto(fixedSession.href);
+  await automated.getByRole('heading', { name: 'Automated output' }).waitFor();
+  assert.equal(await automated.getByRole('region', { name: 'AI advice' }).count(), 0);
+  await automated.goto(baseUrl + '/?case=case_01&session=invalid');
+  await automated.getByRole('heading', { name: 'Case unavailable' }).waitFor();
 
   console.log(
     'Connected browser flow passed, including Mode C advice, evidence links, retry, review, saving, two-tab conflict and reload.',

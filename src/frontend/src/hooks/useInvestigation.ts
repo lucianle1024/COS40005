@@ -171,7 +171,7 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
       const reviewed = reviewAdvice(draft, id, decision, revision);
       if (connected) {
         if (writing.current) return;
-        setDraft(reviewed);
+        edit(reviewed);
         if (record) {
           void connected.recordAdviceReview(id, decision).catch(() => setRecordingError(true));
         }

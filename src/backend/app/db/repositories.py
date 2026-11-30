@@ -52,6 +52,8 @@ class Sessions:
             db.execute("BEGIN IMMEDIATE")
             session = self._get(db, session_id)
             status = transition(SessionStatus(session["status"]), Mode(session["mode"]), action)
+            if session["findings"] and "reviews" in session["findings"] and "reviews" not in findings:
+                findings = {**findings, "reviews": session["findings"]["reviews"]}
             session.update(
                 status=status.value,
                 findings=findings,

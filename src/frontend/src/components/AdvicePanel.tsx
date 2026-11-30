@@ -56,8 +56,7 @@ export function AdvicePanel({
         )}
         {connected ? (
           <p className="demo-note">
-            Fixed-rule advice. Review actions are recorded for this session. Revision text stays in
-            the workspace unless you add it to your findings.
+            Fixed-rule advice. Save draft to keep your review choices and revision text.
           </p>
         ) : compact ? (
           <p className="demo-note">Sample AI advice</p>

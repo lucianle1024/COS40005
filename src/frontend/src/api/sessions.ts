@@ -15,6 +15,7 @@ type Findings = {
   classification: InvestigationDraft['classification'];
   reasoning: string;
   evidence_ids: string[];
+  reviews?: InvestigationDraft['reviews'];
 };
 type Assessment = {
   label: InvestigationDraft['classification'];
@@ -33,6 +34,7 @@ type Session = {
 };
 
 const workflow: Record<Mode, WorkflowMode> = { A: 'human', B: 'ai', C: 'combined' };
+export const activeCaseSessionKey = 'cos40005.case-one.active-session';
 
 async function request<T>(path: string, body?: object): Promise<T> {
   const signal = AbortSignal.timeout(10000);
@@ -74,6 +76,7 @@ function restoreDraft(data: InvestigationCase, session: Session): InvestigationD
     draft.classification = findings.classification;
     draft.reasoning = findings.reasoning;
     draft.evidenceIds = findings.evidence_ids;
+    draft.reviews = findings.reviews ?? {};
   }
   if (session.status === 'finalised') {
     draft.status = 'finalised';
@@ -82,7 +85,13 @@ function restoreDraft(data: InvestigationCase, session: Session): InvestigationD
   return draft;
 }
 
-export async function openCaseOne(mode: Mode) {
+export async function openCaseOne(mode: Mode, sessionId: string | null = null) {
+  sessionId ??= sessionStorage.getItem(activeCaseSessionKey);
+  if (sessionId !== null && !/^[0-9a-f]{32}$/.test(sessionId)) {
+    throw new Error('Invalid session identifier.');
+  }
+  const restored = sessionId ? await request<Session>('/sessions/' + sessionId) : null;
+  if (restored) mode = restored.mode;
   const input = await request<CaseInput>('/sessions/case-01');
   const key = 'cos40005.case-one.attempt:' + input.version + ':' + mode;
   let attemptKey = sessionStorage.getItem(key);
@@ -90,12 +99,18 @@ export async function openCaseOne(mode: Mode) {
     attemptKey = crypto.randomUUID();
     sessionStorage.setItem(key, attemptKey);
   }
-  let session = await request<Session>('/sessions', {
-    case_id: input.id,
-    case_version: input.version,
-    mode,
-    attempt_key: attemptKey,
-  });
+  let session =
+    restored ??
+    (await request<Session>('/sessions', {
+      case_id: input.id,
+      case_version: input.version,
+      mode,
+      attempt_key: attemptKey,
+    }));
+  const sessionUrl = new URL(window.location.href);
+  sessionUrl.searchParams.delete('mode');
+  sessionUrl.searchParams.set('session', session.id);
+  window.history.replaceState(null, '', sessionUrl);
   if (mode === 'B' && session.status === 'active') {
     try {
       session = await request<Session>('/sessions/' + session.id + '/complete-ai', {});
@@ -105,6 +120,13 @@ export async function openCaseOne(mode: Mode) {
     }
   }
   const path = '/sessions/' + session.id;
+  if (session.status === 'active') {
+    sessionStorage.setItem(activeCaseSessionKey, session.id);
+  } else {
+    if (sessionStorage.getItem(activeCaseSessionKey) === session.id)
+      sessionStorage.removeItem(activeCaseSessionKey);
+    sessionStorage.removeItem(key);
+  }
   const advice =
     mode === 'C'
       ? validateAdvice(
@@ -231,8 +253,13 @@ export async function openCaseOne(mode: Mode) {
         classification: draft.classification,
         reasoning: draft.reasoning,
         evidence_ids: draft.evidenceIds,
+        ...(mode === 'C' && { reviews: draft.reviews }),
       });
-      return { ...restoreDraft(data, result), reviews: draft.reviews };
+      if (final && sessionStorage.getItem(activeCaseSessionKey) === session.id) {
+        sessionStorage.removeItem(activeCaseSessionKey);
+        sessionStorage.removeItem(key);
+      }
+      return restoreDraft(data, result);
     },
   };
 }

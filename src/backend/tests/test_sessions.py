@@ -200,3 +200,24 @@ def test_reopening_same_attempt_keeps_start_time(tmp_path):
         second = client.post("/sessions", json=request)
         assert first.status_code == second.status_code == 201
         assert first.json() == second.json()
+
+
+def test_review_draft_is_scoped_to_session_and_valid_claim(tmp_path):
+    with TestClient(create_app(tmp_path / "reviews.sqlite3")) as client:
+        def session_url(mode):
+            session = client.post("/sessions", json={
+                "case_id": "case_01", "case_version": "1.0", "mode": mode,
+            }).json()
+            return "/sessions/" + session["id"]
+
+        url = session_url("C")
+        other = session_url("C")
+        human = session_url("A")
+        review = {"decision": "revise", "revision": "Registry access alone is inconclusive."}
+        findings = {"reviews": {"registry": review}}
+        assert client.post(human + "/draft", json=findings).status_code == 403
+        assert client.post(url + "/draft", json={"reviews": {"unknown": review}}).status_code == 422
+        assert client.post(url + "/draft", json=findings).status_code == 200
+        assert client.get(other).json()["findings"] is None
+        assert client.post(url + "/draft", json={"reasoning": "Older client"}).status_code == 200
+        assert client.get(url).json()["findings"]["reviews"] == {"registry": review}
