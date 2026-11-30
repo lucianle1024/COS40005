@@ -33,9 +33,6 @@ source .venv/bin/activate
 python -m pip install -e ".[dev]" -c constraints.txt
 ```
 
-In PowerShell, use `.venv`'s Python directly as shown below, or activate it with `.\.venv\Scripts\Activate.ps1`. In Bash, activate it with `source .venv/bin/activate` or use `.venv/bin/python` in place of `python`.
-
-
 This is a local development build. Case 1 Human + AI serves fixed-rule claims from `GET /sessions/{session_id}/advice`. The route is limited to Human + AI sessions. Individual review decisions are held in the React workspace. Participant access control and telemetry API integration remain outside this increment.
 
 
@@ -94,6 +91,19 @@ Run the commands below from `src/backend`. With the virtual environment activate
 python -m pytest -q tests/test_health.py tests/test_assessment.py
 ```
 
+### Run the test suite in Docker
+
+Build from this directory so the Dockerfile can copy the backend files, then run
+the container without mounting the repository:
+
+```bash
+docker build -t cos40005-backend .
+docker run --rm cos40005-backend
+```
+
+The image includes `app/` and `tests/`; its default command runs the full test
+suite.
+
 
 The tests cover liveness, OpenAPI registration, and offline Condition B output
 validation with a stubbed model response. They do not check database
@@ -116,14 +126,43 @@ From `src/backend`, run it with a JSON file matching the shared
 .\.venv\Scripts\python.exe -m app.ai.condition_b_eval input-scenario.json output-report.json
 ```
 
-Set `GEMINI_API_KEY` or `GOOGLE_API_KEY` before running; optionally set
-`GEMINI_MODEL` to select the model. This makes a live provider request. Do not
-use it for study results until the case, scoring, and measurement contracts
-have been approved. `run_duration_ms` measures from immediately before the
-provider request through structured-response and evidence-reference validation;
-it excludes process startup, input loading, and client construction. The team
-must approve this measurement boundary before comparing it with human trial
-timings.
+Add `--model <model-id>` to select a model for a one-off run. Run the module
+without arguments to use the interactive slash-command interface:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.ai.condition_b_eval
+```
+
+In interactive mode, enter `/model` to choose one of the listed models,
+`/run` to provide the scenario and output JSON paths, `/help` for commands, or
+`/quit` to exit. The selection lasts for that interactive session. The menu
+contains Gemini `gemini-3.5-flash-lite` and four local Ollama models:
+`qwen2.5:3b`, `llama3.2:3b`, `mistral:7b`, and `deepseek-r1:7b`.
+
+Install and start [Ollama](https://ollama.com/download), then download the
+local models you plan to use:
+
+```powershell
+ollama pull qwen2.5:3b
+ollama pull llama3.2:3b
+ollama pull mistral:7b
+ollama pull deepseek-r1:7b
+```
+
+Ollama's local API defaults to `http://127.0.0.1:11434`; set `OLLAMA_HOST` if
+using another address. Local Ollama requests do not need a Gemini key and send
+the scenario to the local Ollama service. Model downloads require disk space
+and local hardware resources. Gemini requests require `GEMINI_API_KEY` or
+`GOOGLE_API_KEY` and send the scenario to Google's API. For one-off runs,
+`--model <model-id>` selects a model. Otherwise the runner uses `GEMINI_MODEL`,
+then its Gemini default. Gemini access, quotas, and pricing depend on the
+provider account; a model choice does not guarantee availability or zero cost.
+Do not use the runner for study results until the case, scoring, and measurement
+contracts have been approved. `run_duration_ms` measures from immediately
+before the provider request through structured-response and evidence-reference
+validation; it excludes process startup, input loading, and client
+construction. The team must approve this measurement boundary before comparing
+it with human trial timings.
 
 The frontend does not send these events yet. This remains **storage-only**. SCRUM-102 has been merged; API and UI integration are still pending. The existing Condition B result remains in `investigation_sessions.findings`. Do not use these draft timestamps as final study outcomes.
 
