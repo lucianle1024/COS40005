@@ -31,6 +31,8 @@ export default function App({ loadCase = defaultLoader, loadConnectedCase }: App
     dirty,
     saveStatus,
     notice,
+    recordingError,
+    showAdvice,
     pendingMode,
     finalConfirmation,
     newDraftConfirmation,
@@ -138,6 +140,11 @@ export default function App({ loadCase = defaultLoader, loadConnectedCase }: App
                 {notice.text}
               </div>
             )}
+            {recordingError && (
+              <div className="notice notice-error" role="alert">
+                One or more investigation actions could not be confirmed by the recording service.
+              </div>
+            )}
             <div className={`workbench mode-${draft.mode}`}>
               <EvidencePanel
                 records={data.evidence}
@@ -180,6 +187,7 @@ export default function App({ loadCase = defaultLoader, loadConnectedCase }: App
                       draft={draft}
                       onInspect={inspect}
                       onReview={handleReview}
+                      onShown={connected ? showAdvice : undefined}
                       onAdd={add}
                     />
                   )}

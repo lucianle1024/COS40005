@@ -101,8 +101,9 @@ def test_submit_must_follow_finalisation_and_is_unique(stores):
     with pytest.raises(ValueError, match="finalised"):
         storage.record_event(submit)
     sessions.apply(session_id, Action.FINALISE, {"reasoning": "Confirmed", "evidence_ids": ["EVENT-39"]})
-    storage.record_event(submit)
-    storage.record_event(submit)
+    [saved_submit] = storage.list_events(session_id)
+    assert storage.record_event(saved_submit) == saved_submit
+    assert storage.record_event(saved_submit) == saved_submit
     with pytest.raises(ValueError, match="report_id must equal session_id"):
         storage.record_event({**submit, "event_id": "bad-report", "metadata": {"report_id": "unknown"}})
     with pytest.raises(ValueError, match="duplicate final submission"):
@@ -160,7 +161,9 @@ def test_current_contract_examples_can_be_persisted(stores):
         if event["event_type"] == "submit":
             sid = event["session_id"]
             sessions.apply(sid, Action.FINALISE, {"reasoning": "Sample", "evidence_ids": ["EVENT-39"]})
-            event["metadata"] = {"report_id": sid}
+            assert any(row["event_type"] == "submit" and row["metadata"] == {"report_id": sid}
+                       for row in storage.list_events(sid))
+            continue
         assert storage.record_event(event) == event
     assert len(storage.list_events(session_ids["00000000000000000000000000000002"])) == 4
 

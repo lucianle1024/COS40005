@@ -1,8 +1,12 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
+import sqlite3
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 import pytest
 
+from app.db.telemetry import TelemetryStore
 from app.main import create_app
 
 
@@ -17,6 +21,45 @@ def case_evidence(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     monkeypatch.setattr("app.api.sessions.CASE_PATH", evidence_path)
+
+
+def test_evidence_view_persists_once_for_an_active_human_session(tmp_path):
+    db = tmp_path / "sessions.sqlite3"
+    with TestClient(create_app(db)) as client:
+        def open_session(mode):
+            return client.post("/sessions", json={
+                "case_id": "case_01", "case_version": "1.0", "mode": mode,
+            }).json()["id"]
+
+        session_id = open_session("A")
+        event = {
+            "event_id": str(uuid4()),
+            "session_id": session_id,
+            "event_type": "evidence_view",
+            "occurred_at_utc": "2026-11-26T08:00:12.000Z",
+            "elapsed_ms": 12000,
+            "ui_target": "evidence:EVENT-39",
+            "metadata": {"evidence_id": "EVENT-39"},
+        }
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            writes = [pool.submit(client.post, "/events", json=event) for _ in range(2)]
+            assert [write.result().status_code for write in writes] == [200, 200]
+        assert client.post("/events", json={**event, "elapsed_ms": 13000}).status_code == 422
+        assert client.post("/events", json={
+            **event, "event_id": str(uuid4()), "metadata": {"evidence_id": "EVENT-99999"},
+        }).status_code == 422
+        assert client.post("/events", json={**event, "session_id": "missing"}).status_code == 404
+        assert client.post("/events", json={
+            **event, "event_id": str(uuid4()), "session_id": open_session("B"),
+        }).status_code == 422
+        assert client.post(f"/sessions/{session_id}/finalise", json={
+            "reasoning": "Checked the record.", "evidence_ids": ["EVENT-39"],
+        }).status_code == 200
+        assert client.post("/events", json=event).status_code == 200
+        assert client.post("/events", json={**event, "event_id": str(uuid4())}).status_code == 422
+
+    events = TelemetryStore(db).list_events(session_id)
+    assert [row for row in events if row["event_type"] == "evidence_view"] == [event]
 
 
 @pytest.mark.parametrize("mode", ["A", "C"])
@@ -37,6 +80,7 @@ def test_human_session_lifecycle(tmp_path, mode):
             "reasoning": "Checked evidence", "evidence_ids": ["E99"],
         }).status_code == 422
         assert client.get(url).json()["findings"]["reasoning"] == "Partial"
+        assert TelemetryStore(db).list_events(session["id"]) == []
         findings = {"reasoning": "Firewall rule added", "evidence_ids": ["EVENT-39"]}
         final = client.post(url + "/finalise", json=findings)
         assert final.status_code == 200
@@ -45,6 +89,59 @@ def test_human_session_lifecycle(tmp_path, mode):
         assert client.post(url + "/finalise", json=findings).status_code == 409
     with TestClient(create_app(db)) as reopened:
         assert reopened.get(url).json() == final.json()
+    [submit] = TelemetryStore(db).list_events(session["id"])
+    assert submit["event_type"] == "submit"
+    assert submit["metadata"] == {"report_id": session["id"]}
+    assert submit["occurred_at_utc"] == final.json()["completed_at"].replace("+00:00", "Z")
+
+
+def test_submit_failure_rolls_back_report(tmp_path):
+    db = tmp_path / "sessions.sqlite3"
+    TelemetryStore(db)
+    with sqlite3.connect(db) as connection:
+        connection.execute("""CREATE TRIGGER reject_submit BEFORE INSERT ON telemetry_events
+            WHEN NEW.event_type = 'submit' BEGIN SELECT RAISE(ABORT, 'test write failure'); END""")
+    with TestClient(create_app(db), raise_server_exceptions=False) as client:
+        session = client.post("/sessions", json={
+            "case_id": "case_01", "case_version": "1.0", "mode": "A",
+        }).json()
+        url = "/sessions/" + session["id"]
+        assert client.post(url + "/finalise", json={
+            "reasoning": "Checked evidence", "evidence_ids": ["EVENT-39"],
+        }).status_code == 500
+        assert client.get(url).json() == session
+    assert TelemetryStore(db).list_events(session["id"]) == []
+
+
+def test_decision_endpoint_records_changes_without_duplicating_replays(tmp_path):
+    db = tmp_path / "sessions.sqlite3"
+    with TestClient(create_app(db)) as client:
+        session_id = client.post("/sessions", json={
+            "case_id": "case_01", "case_version": "1.0", "mode": "C",
+        }).json()["id"]
+        fields = {
+            "session_id": session_id,
+            "occurred_at_utc": "2026-11-26T08:00:12Z",
+            "elapsed_ms": 12000,
+            "ui_target": "advice:registry",
+        }
+        decision = {**fields, "event_id": "review-1", "suggestion_id": "registry", "decision": "accept"}
+        assert client.post("/decisions", json=decision).status_code == 422
+        shown = {**fields, "event_id": "shown", "event_type": "ai_suggestion_shown",
+                 "metadata": {"suggestion_id": "registry"}}
+        assert client.post("/events", json=shown).status_code == 200
+        assert client.post("/decisions", json=decision).status_code == 200
+        assert client.post("/decisions", json={**decision, "decision": "reject"}).status_code == 422
+        changed = {**decision, "event_id": "review-2", "decision": "modify"}
+        assert client.post("/decisions", json=changed).status_code == 200
+        assert client.post("/decisions", json=decision).status_code == 200
+        assert client.post("/events", json={
+            **fields, "event_id": "fake-submit", "event_type": "submit",
+            "metadata": {"report_id": session_id},
+        }).status_code == 422
+    telemetry = TelemetryStore(db)
+    assert len(telemetry.list_events(session_id)) == 3
+    assert telemetry.list_decisions(session_id)[0]["decision"] == "modify"
 
 
 def test_ai_only_uses_automated_result(tmp_path):

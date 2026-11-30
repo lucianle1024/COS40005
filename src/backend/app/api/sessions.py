@@ -36,19 +36,20 @@ class Findings(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
 
 
+def load_case() -> ScenarioInput:
+    return ScenarioInput(
+        id=CASE_ID, version=CASE_VERSION, title="Endpoint Script Execution Alert",
+        evidence=[
+            {"id": f"EVENT-{index}", "type": "windows-event", "text": line}
+            for index, line in enumerate(CASE_PATH.read_text(encoding="utf-8-sig").splitlines(), 1)
+            if line.strip()
+        ],
+    )
+
+
 def create_router(database_path: Path) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["sessions"])
     store = Sessions(database_path)
-
-    def load_case() -> ScenarioInput:
-        return ScenarioInput(
-            id=CASE_ID, version=CASE_VERSION, title="Endpoint Script Execution Alert",
-            evidence=[
-                {"id": f"EVENT-{index}", "type": "windows-event", "text": line}
-                for index, line in enumerate(CASE_PATH.read_text(encoding="utf-8-sig").splitlines(), 1)
-                if line.strip()
-            ],
-        )
 
     @router.get("/case-01")
     def get_case():

@@ -1,8 +1,4 @@
-"""SQLite persistence for draft Case 1 research telemetry (SCRUM-103).
-
-Storage only. Phi owns HTTP integration; the team must validate research timing and integration
-before recording participant outcomes.
-"""
+"""SQLite persistence for Case 1 research telemetry."""
 
 import json
 import re
@@ -22,6 +18,7 @@ REQUIRED_METADATA = {
     "pause": {},
     "resume": {},
     "ai_suggestion_shown": {"suggestion_id": str},
+    "ai_suggestion_reviewed": {"suggestion_id": str, "decision": str},
     "submit": {"report_id": str},
 }
 CLASSIFICATIONS = {"undetermined", "benign", "suspicious", "malicious"}
@@ -61,6 +58,8 @@ def _metadata(event_type, metadata):
         raise ValueError("Invalid triage classification")
     if event_type == "evidence_view" and not re.fullmatch(r"EVENT-[1-9][0-9]*", metadata["evidence_id"]):
         raise ValueError("Invalid evidence_id format")
+    if event_type == "ai_suggestion_reviewed" and metadata["decision"] not in DECISIONS:
+        raise ValueError("Invalid AI decision")
     return json.dumps(metadata, sort_keys=True, separators=(",", ":"))
 
 
@@ -85,6 +84,12 @@ class TelemetryStore:
         return row
 
     def record_event(self, event: dict):
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            return self._record_event(db, event)
+
+    @classmethod
+    def _record_event(cls, db, event: dict):
         if not isinstance(event, dict) or set(event) != {
             "event_id", "session_id", "event_type", "occurred_at_utc", "elapsed_ms", "ui_target", "metadata"
         }:
@@ -104,41 +109,69 @@ class TelemetryStore:
         serialized = _metadata(event_type, event["metadata"])
         row = (event_id, session_id, event_type, timestamp, elapsed_ms, target, serialized)
 
-        with closing(self._connect()) as db, db:
-            session = self._session(db, session_id)
-            if session["mode"] == "B":
-                raise ValueError("AI-only sessions cannot record participant UI events")
-            if session["mode"] == "A" and event_type == "ai_suggestion_shown":
-                raise ValueError("Human-only sessions cannot expose AI")
+        session = cls._session(db, session_id)
+        if session["mode"] == "B":
+            raise ValueError("AI-only sessions cannot record participant UI events")
+        if session["mode"] == "A" and event_type in {"ai_suggestion_shown", "ai_suggestion_reviewed"}:
+            raise ValueError("Human-only sessions cannot expose or review AI advice")
 
-            existing = db.execute("SELECT * FROM telemetry_events WHERE event_id = ?", (event_id,)).fetchone()
-            if existing is not None:
-                if tuple(existing[key] for key in (
-                    "event_id", "session_id", "event_type", "occurred_at_utc",
-                    "elapsed_ms", "ui_target", "metadata_json"
-                )) != row:
-                    raise ValueError("Conflicting event_id")
-                return event  # A genuine retry remains valid after finalisation.
+        existing = db.execute("SELECT * FROM telemetry_events WHERE event_id = ?", (event_id,)).fetchone()
+        if existing is not None:
+            if tuple(existing[key] for key in (
+                "event_id", "session_id", "event_type", "occurred_at_utc",
+                "elapsed_ms", "ui_target", "metadata_json"
+            )) != row:
+                raise ValueError("Conflicting event_id")
+            return event  # A genuine retry remains valid after finalisation.
 
-            if event_type == "submit":
-                if session["status"] != "finalised":
-                    raise ValueError("Submit requires a finalised session")
-                if event["metadata"]["report_id"] != session_id:
-                    raise ValueError("Current report_id must equal session_id")
-            elif session["status"] != "active":
-                raise ValueError("Client events require an active session")
-            try:
-                db.execute("""INSERT INTO telemetry_events
-                    (event_id, session_id, event_type, occurred_at_utc, elapsed_ms, ui_target, metadata_json)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)""", row)
-                if event_type == "ai_suggestion_shown":
-                    db.execute("""INSERT INTO suggestion_exposures
-                        (event_id, session_id, suggestion_id, occurred_at_utc)
-                        VALUES (?, ?, ?, ?)""",
-                        (event_id, session_id, event["metadata"]["suggestion_id"], timestamp))
-            except sqlite3.IntegrityError as error:
-                raise ValueError("Invalid event or duplicate final submission") from error
+        if event_type == "submit":
+            if session["status"] != "finalised":
+                raise ValueError("Submit requires a finalised session")
+            if event["metadata"]["report_id"] != session_id:
+                raise ValueError("Current report_id must equal session_id")
+        elif session["status"] != "active":
+            raise ValueError("Client events require an active session")
+        if event_type == "ai_suggestion_reviewed":
+            suggestion_id = event["metadata"]["suggestion_id"]
+            exposure = db.execute("""SELECT 1 FROM suggestion_exposures
+                WHERE session_id = ? AND suggestion_id = ? LIMIT 1""",
+                (session_id, suggestion_id)).fetchone()
+            if exposure is None:
+                raise ValueError("Suggestion was not shown in this session")
+        try:
+            db.execute("""INSERT INTO telemetry_events
+                (event_id, session_id, event_type, occurred_at_utc, elapsed_ms, ui_target, metadata_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?)""", row)
+            if event_type == "ai_suggestion_shown":
+                db.execute("""INSERT INTO suggestion_exposures
+                    (event_id, session_id, suggestion_id, occurred_at_utc)
+                    VALUES (?, ?, ?, ?)""",
+                    (event_id, session_id, event["metadata"]["suggestion_id"], timestamp))
+            elif event_type == "ai_suggestion_reviewed":
+                db.execute("""INSERT INTO suggestion_decisions
+                    (session_id, suggestion_id, decision, occurred_at_utc) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(session_id, suggestion_id) DO UPDATE SET
+                        decision = excluded.decision, occurred_at_utc = excluded.occurred_at_utc""",
+                    (session_id, suggestion_id, event["metadata"]["decision"], timestamp))
+        except sqlite3.IntegrityError as error:
+            raise ValueError("Invalid event or duplicate final submission") from error
         return event
+
+    @classmethod
+    def record_submission(cls, db, session):
+        """Insert submission telemetry within the transaction that saves the report."""
+        session_id = session["id"]
+        completed_at = datetime.fromisoformat(session["completed_at"])
+        started_at = datetime.fromisoformat(session["started_at"])
+        cls._record_event(db, {
+            "event_id": f"submit:{session_id}",
+            "session_id": session_id,
+            "event_type": "submit",
+            "occurred_at_utc": completed_at.isoformat().replace("+00:00", "Z"),
+            "elapsed_ms": max(0, int((completed_at - started_at).total_seconds() * 1000)),
+            "ui_target": None,
+            "metadata": {"report_id": session_id},
+        })
 
     def list_events(self, session_id: str):
         with closing(self._connect()) as db:

@@ -75,9 +75,10 @@ The session API provides these behaviors:
 - `POST /sessions` opens an attempt and records its start time. Repeating the same attempt key, case version, and mode resumes that attempt.
 - `GET /sessions/{id}` returns saved state. Draft and finalise routes save human findings. Finalisation requires reasoning and a case citation; subsequent writes return a conflict.
 - `POST /sessions/{id}/complete-ai` saves the AI-only assessment. `POST /investigate` runs the same fixed-rule assessment on supplied evidence.
-- In Condition C, `GET /sessions/{session_id}/advice` serves fixed-rule claims. This route is limited to Human + AI sessions. Individual review decisions are held in the React workspace.
+- In Condition C, `GET /sessions/{session_id}/advice` serves fixed-rule claims. `POST /decisions` records explicit review choices for claims shown in that session.
+- `POST /events` records evidence opens and advice exposures. Successful analyst finalisation records the report and its submission event together in SQLite.
 
-This is a local development build. Participant access control and telemetry are outside this increment. Automated tests prove code-level support for the behaviors they exercise, but do not measure participant performance or establish research outcomes. Participant testing requires session records and telemetry so that participant actions and investigation outcomes can be analyzed using the evaluation metrics.
+This is a local development build. Participant access control, active-time validation and participant testing remain pending.
 
 `SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
 
