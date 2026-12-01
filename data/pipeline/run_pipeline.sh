@@ -32,6 +32,7 @@ echo "[pipeline] Found zip: $ZIP_PATH"
 # Extract to a temp directory
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT   # always clean up on exit
+export PIPELINE_WORK_DIR="$TMP_DIR"
 
 echo "[pipeline] Extracting to $TMP_DIR..."
 unzip -q "$ZIP_PATH" -d "$TMP_DIR"

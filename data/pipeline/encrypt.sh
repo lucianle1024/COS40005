@@ -16,6 +16,7 @@ PASSWORD="${EVIDENCE_ARCHIVE_PASSWORD:-infected}"
 
 EVIDENCE_FILE="${CASE_ID}_evidence.json"
 DETECTIONS_FILE="sigma_detections.json"
+DETECTIONS_PATH="${PIPELINE_WORK_DIR:-$CASE_DIR}/$DETECTIONS_FILE"
 ARCHIVE_PATH="$CASE_DIR/${CASE_ID}_data.7z"
 CHECKSUM_PATH="$ARCHIVE_PATH.sha256"
 TEMP_DIR="$(mktemp -d)"
@@ -29,15 +30,20 @@ if ! command -v "$SEVEN_ZIP" >/dev/null 2>&1; then
     exit 1
 fi
 
-for file in "$CASE_DIR/$EVIDENCE_FILE" "$CASE_DIR/$DETECTIONS_FILE"; do
+for file in "$CASE_DIR/$EVIDENCE_FILE" "$DETECTIONS_PATH"; do
     if [[ ! -f "$file" ]]; then
         echo "[ERROR] Expected pipeline output not found: $file" >&2
         exit 1
     fi
 done
 
+PAYLOAD_DIR="$TEMP_DIR/payload"
+mkdir "$PAYLOAD_DIR"
+cp "$CASE_DIR/$EVIDENCE_FILE" "$PAYLOAD_DIR/$EVIDENCE_FILE"
+cp "$DETECTIONS_PATH" "$PAYLOAD_DIR/$DETECTIONS_FILE"
+
 (
-    cd "$CASE_DIR"
+    cd "$PAYLOAD_DIR"
     "$SEVEN_ZIP" a -t7z -mhe=on "-p$PASSWORD" \
         "$TEMP_ARCHIVE" "$EVIDENCE_FILE" "$DETECTIONS_FILE"
 )

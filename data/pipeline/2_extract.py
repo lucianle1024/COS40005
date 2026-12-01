@@ -9,9 +9,10 @@ Usage: python 2_extract.py <case_id> <ndjson_path>
 """                                                                
 import argparse                                                                    
 import json                                                                        
-import sys                                                                         
+import sys       
+import os                                                                  
 from pathlib import Path                                                           
-                                                                                    
+                                                                                   
 import duckdb                                                                      
                                                                                     
                                                                                     
@@ -65,7 +66,8 @@ def main():
     pipeline_dir  = Path(__file__).resolve().parent                                
     repo_root     = pipeline_dir.parents[1]                                        
     case_dir      = repo_root / "data" / "scenarios" / args.case_id                
-    hits_path     = case_dir / "sigma_detections.json"                              
+    work_dir      = Path(os.environ.get("PIPELINE_WORK_DIR", str(case_dir)))
+    hits_path     = work_dir / "sigma_detections.json"                              
     output_path   = case_dir / f"{args.case_id}_evidence.json"                     
     ndjson_path   = Path(args.ndjson_path)                                         
                                                                                     
