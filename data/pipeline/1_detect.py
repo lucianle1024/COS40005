@@ -26,7 +26,9 @@ def main():
     zircolite_bin = Path(
         os.environ.get("ZIRCOLITE_BIN", str(pipeline_dir / "Zircolite"))
     ).expanduser()
-    detections_path = case_dir / "sigma_detections.json"
+    work_dir = Path(os.environ.get("PIPELINE_WORK_DIR", str(case_dir)))
+    work_dir.mkdir(parents=True, exist_ok=True)
+    detections_path = work_dir / "sigma_detections.json"
     ndjson_path = Path(args.ndjson_path)
 
     if not zircolite_bin.is_file():
