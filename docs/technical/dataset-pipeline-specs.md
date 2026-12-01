@@ -2,6 +2,7 @@
 
 This document describes the implemented pipeline in `data/pipeline/`. The current detector is Zircolite 4.9.0 with its bundled Windows Sigma ruleset, followed by DuckDB evidence selection and an encrypted 7-Zip package.
 
+- **Source:** https://github.com/lucianle1024/COS40005/tree/main/data/pipeline
 
 ## Pipeline Layout and Artifacts
 
