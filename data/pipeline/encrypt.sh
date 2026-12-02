@@ -30,22 +30,30 @@ if ! command -v "$SEVEN_ZIP" >/dev/null 2>&1; then
     exit 1
 fi
 
-for file in "$CASE_DIR/$EVIDENCE_FILE" "$DETECTIONS_PATH"; do
-    if [[ ! -f "$file" ]]; then
-        echo "[ERROR] Expected pipeline output not found: $file" >&2
-        exit 1
-    fi
-done
+EVIDENCE_PATH="$CASE_DIR/$EVIDENCE_FILE"
+if [[ ! -f "$EVIDENCE_PATH" ]]; then
+    echo "[ERROR] Expected pipeline output not found: $EVIDENCE_PATH" >&2
+    exit 1
+fi
 
 PAYLOAD_DIR="$TEMP_DIR/payload"
 mkdir "$PAYLOAD_DIR"
-cp "$CASE_DIR/$EVIDENCE_FILE" "$PAYLOAD_DIR/$EVIDENCE_FILE"
-cp "$DETECTIONS_PATH" "$PAYLOAD_DIR/$DETECTIONS_FILE"
+cp "$EVIDENCE_PATH" "$PAYLOAD_DIR/$EVIDENCE_FILE"
+
+ARCHIVE_FILES=("$EVIDENCE_FILE")
+if [[ -f "$DETECTIONS_PATH" ]]; then
+    cp "$DETECTIONS_PATH" "$PAYLOAD_DIR/$DETECTIONS_FILE"
+    ARCHIVE_FILES+=("$DETECTIONS_FILE")
+elif [[ "$CASE_ID" != "case_03" ]]; then
+    echo "[ERROR] Expected detections output not found: $DETECTIONS_PATH" >&2
+    exit 1
+fi
 
 (
     cd "$PAYLOAD_DIR"
-    "$SEVEN_ZIP" a -t7z -mhe=on "-p$PASSWORD" \
-        "$TEMP_ARCHIVE" "$EVIDENCE_FILE" "$DETECTIONS_FILE"
+    # 7z uses AES-256 for 7z archives. -mhe=on encrypts archive headers.
+    "$SEVEN_ZIP" a -t7z -mhe=on -mx=9 "-p$PASSWORD" \
+        "$TEMP_ARCHIVE" "${ARCHIVE_FILES[@]}"
 )
 
 "$SEVEN_ZIP" t "-p$PASSWORD" "$TEMP_ARCHIVE"

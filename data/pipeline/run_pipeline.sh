@@ -27,6 +27,11 @@ if [ "$CASE_ID" = "case_03" ]; then
         --member "host1_bestpractice/winlogbeat_01.jsonl" \
         --config "$SCRIPT_DIR/case_03_config.json" \
         --output "$CASE_DIR/case_03_evidence.json"
+
+    EVIDENCE_ARCHIVE_PASSWORD="${EVIDENCE_ARCHIVE_PASSWORD:-infected}" \
+        bash "$SCRIPT_DIR/encrypt.sh" "$CASE_ID"
+
+    rm -f "$CASE_DIR/case_03_evidence.json"
     exit 0
 fi
 
