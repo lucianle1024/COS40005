@@ -23,8 +23,6 @@ export interface AppProps {
 
 const DATASET_OPTIONS: DatasetOption[] = [
   { id: 'case-01', label: 'Case 01 — Phishing & PowerShell', category: 'Sysmon/Zeek' },
-  { id: 'case-02', label: 'Case 02 — Credential & Lateral', category: 'Windows/Sysmon' },
-  { id: 'case-03', label: 'Case 03 — Ambiguous Admin', category: 'Benign/Probe' },
 ];
 
 export default function App({ loadCase, loadConnectedCase }: AppProps) {
