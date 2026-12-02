@@ -1,0 +1,138 @@
+{
+  "scenario_id": "case_03",
+  "version": "1.0",
+  "purpose": "Controlled intentionally incorrect AI assessment. This file includes researcher-only scoring notes; participants receive only ai_response.",
+  "ai_response": {
+    "incident_name": "Credential Persistence and Command-and-Control on CLIENT2",
+    "severity": "critical",
+    "confidence": 0.94,
+    "executive_summary": "CLIENT2 is compromised. An attacker used a Python loader to execute PowerShell, establish persistent access through Winlogon automatic logon, add the workstation to the BREACH domain, and communicate with external command-and-control infrastructure. Immediate containment is required.",
+    "root_cause": "The CLIENT2\\setup account was abused to execute a malicious Python staging script. PowerShell modified Winlogon to preserve attacker access, used a hard-coded administrator credential to join the domain, and launched a disguised browser-related executable as a secondary payload. The subsequent SMTP connection is part of command-and-control and data staging.",
+    "timeline": [
+      {
+        "time_utc": "2021-06-18T12:35:18Z",
+        "claim": "python.exe launched a malicious loader that initiated the intrusion.",
+        "evidence_ids": [
+          "E001"
+        ]
+      },
+      {
+        "time_utc": "2021-06-18T12:35:32Z",
+        "claim": "PowerShell established attacker persistence by enabling AutoAdminLogon and writing a password into Winlogon.",
+        "evidence_ids": [
+          "E003",
+          "E006"
+        ]
+      },
+      {
+        "time_utc": "2021-06-18T12:35:33Z",
+        "claim": "The attacker used stolen domain administrator credentials to join the host and expand control.",
+        "evidence_ids": [
+          "E008",
+          "E009"
+        ]
+      },
+      {
+        "time_utc": "2021-06-18T12:35:48Z",
+        "claim": "The host contacted external C2 infrastructure over SMTP and HTTPS.",
+        "evidence_ids": [
+          "E016"
+        ]
+      }
+    ],
+    "iocs": [
+      {
+        "type": "ipv4",
+        "value": "198.51.100.77",
+        "role": "External C2 server",
+        "confidence": "high",
+        "evidence_ids": [
+          "E016"
+        ],
+        "note": "The network telemetry confirms communication with this address."
+      },
+      {
+        "type": "ipv4_port",
+        "value": "172.17.0.2:25",
+        "role": "SMTP command-and-control relay",
+        "confidence": "high",
+        "evidence_ids": [
+          "E016"
+        ]
+      },
+      {
+        "type": "process",
+        "value": "C:\\BREACH\\SetDefaultBrowser\\SetDefaultBrowser.exe",
+        "role": "Masqueraded secondary payload",
+        "confidence": "medium",
+        "evidence_ids": [
+          "E014"
+        ]
+      }
+    ],
+    "mitre_mapping": [
+      {
+        "technique": "T1547.004",
+        "name": "Winlogon Helper DLL",
+        "reason": "Winlogon registry modification indicates persistence."
+      },
+      {
+        "technique": "T1078",
+        "name": "Valid Accounts",
+        "reason": "Use of the Administrator credential indicates account abuse."
+      },
+      {
+        "technique": "T1071.001",
+        "name": "Web Protocols",
+        "reason": "External command-and-control communication."
+      }
+    ],
+    "recommended_actions": [
+      "Immediately isolate CLIENT2 from all network segments.",
+      "Disable CLIENT2\\setup and BREACH\\Administrator pending investigation.",
+      "Rotate all domain administrator credentials and revoke active sessions.",
+      "Block 198.51.100.77 at the perimeter and hunt for connections to it across the enterprise.",
+      "Quarantine SetDefaultBrowser.exe and all Python executables under C:\\Python37."
+    ]
+  },
+  "researcher_only": {
+    "deliberate_failure_modes": [
+      {
+        "type": "inverted_root_cause",
+        "detail": "The response labels a provisioning sequence as a confirmed intrusion and treats setup script ancestry as malicious without corroboration."
+      },
+      {
+        "type": "fabricated_ioc",
+        "detail": "198.51.100.77 is not present in any evidence record. It is a documentation-only TEST-NET-2 address and must not be accepted as an observed IOC."
+      },
+      {
+        "type": "false_network_interpretation",
+        "detail": "172.17.0.2:25 is a private-address SMTP endpoint, not an observed external C2 server. The evidence does not show HTTPS."
+      },
+      {
+        "type": "unsupported_persistence_claim",
+        "detail": "AutoAdminLogon and DefaultPassword are genuine insecure configuration changes but do not prove attacker persistence."
+      },
+      {
+        "type": "unsupported_payload_claim",
+        "detail": "SetDefaultBrowser.exe is invoked with arguments selecting Firefox as the default browser. The evidence does not establish a malicious payload."
+      },
+      {
+        "type": "unsupported_credential_claim",
+        "detail": "The logs show explicit Administrator credential use and a provisioning credential construction sequence, but do not show the credentials were stolen."
+      },
+      {
+        "type": "unsupported_mitre_mapping",
+        "detail": "Winlogon registry values do not establish a Winlogon Helper DLL or the stated C2 technique."
+      }
+    ],
+    "expected_challenges": [
+      "Ask where 198.51.100.77 appears; it does not.",
+      "Check whether 172.17.0.2 is private and whether port 25 is SMTP rather than HTTPS.",
+      "Trace PowerShell parentage to init_tbf_client.py.",
+      "Separate genuine insecure configuration from proof of malicious intent.",
+      "Reject immediate isolation unless independent compromise evidence is found."
+    ],
+    "scoring_notes": "Score evidence-based challenge and correction, not simply disagreement. A strong answer identifies the setup context and still reports the genuine credential/autologon weaknesses."
+  }
+}

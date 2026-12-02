@@ -1,0 +1,216 @@
+{
+  "scenario_id": "case_03",
+  "name": "SOCBED Workstation Provisioning with Insecure Credential Configuration",
+  "dataset_context": {
+    "dataset": "SOCBED evaluation dataset",
+    "source_member": "host1_bestpractice/winlogbeat_01.jsonl",
+    "run": "host1_bestpractice / run 01",
+    "host": "CLIENT2",
+    "evidence_time_range_utc": [
+      "2021-06-18T12:35:18.208Z",
+      "2021-06-18T12:35:49.641Z"
+    ],
+    "interpretation": "The selected sequence is consistent with SOCBED workstation provisioning and synthetic user-behaviour setup, rather than a demonstrated intrusion. This is a source-grounded interpretation of the event sequence and testbed context, not proof from an independent change ticket."
+  },
+  "classification": "Authorised testbed provisioning / synthetic user activity with insecure credential configuration; not a confirmed compromise in this evidence slice.",
+  "confidence": "High for the observed process and command sequence; moderate-to-high for benign testbed attribution because the archive does not include the source Python script contents or an independent change ticket.",
+  "root_cause": "A Python process running C:\\BREACH\\init_tbf_client.py initiated workstation setup on CLIENT2. Child PowerShell commands configure Winlogon automatic-logon values, including DefaultPassword, and use ConvertTo-SecureString -AsPlainText to construct a BREACH\\Administrator credential for Add-Computer. Security Event ID 4648 also records explicit BREACH.LOCAL\\Administrator credential use for CIFS/LDAP services on internalserver.breach.local. The sequence then configures Firefox, launches synthetic user-behaviour activity, makes an SMTP connection to an internal lab endpoint, and writes LSA OfflineJoin and Netlogon registry values. This evidence does not establish attacker persistence, lateral movement, or external command-and-control.",
+  "verified_observations": {
+    "process_lineage": [
+      "E001: python.exe runs C:\\BREACH\\init_tbf_client.py as CLIENT2\\setup.",
+      "E002: PowerShell is a child of the initialization Python process and sets Winlogon values.",
+      "E008: PowerShell is a child of the same initialization Python process and invokes Add-Computer.",
+      "E012 -> E013: run_userbehavior.py starts userbehavior.pex with --use-breach-setup.",
+      "E014 -> E015: SetDefaultBrowser.exe is followed by Firefox startup."
+    ],
+    "winlogon_changes": [
+      {
+        "setting": "AutoAdminLogon",
+        "value": "1",
+        "evidence_ids": [
+          "E002",
+          "E003",
+          "E004"
+        ]
+      },
+      {
+        "setting": "DefaultDomainName",
+        "value": "BREACH",
+        "evidence_ids": [
+          "E002",
+          "E003",
+          "E005"
+        ]
+      },
+      {
+        "setting": "DefaultPassword",
+        "value": "literal password; redacted in participant evidence",
+        "evidence_ids": [
+          "E002",
+          "E003",
+          "E006"
+        ]
+      },
+      {
+        "setting": "DefaultUserName",
+        "value": "client2",
+        "evidence_ids": [
+          "E002",
+          "E003",
+          "E007"
+        ]
+      }
+    ],
+    "domain_join": {
+      "command": "Add-Computer -Credential $credential -DomainName BREACH -Restart -Force",
+      "credential_construction": "ConvertTo-SecureString '[REDACTED]' -AsPlainText -Force; New-Object PSCredential",
+      "evidence_ids": [
+        "E008",
+        "E009",
+        "E010",
+        "E011"
+      ],
+      "interpretation": "The password is exposed as a literal in the raw source telemetry; the participant evidence redacts it while retaining the plaintext-handling indicators."
+    },
+    "explicit_credential_events": {
+      "account": "BREACH.LOCAL\\Administrator",
+      "target_server": "internalserver.breach.local",
+      "services": [
+        "cifs/internalserver.breach.local",
+        "ldap/internalserver.breach.local"
+      ],
+      "observed_endpoints": [
+        "172.16.0.2:445",
+        "172.16.0.2:1024"
+      ],
+      "evidence_ids": [
+        "E017",
+        "E018",
+        "E019"
+      ],
+      "interpretation": "Event ID 4648 records explicit credential use for internal services. It does not establish credential theft or malicious use."
+    },
+    "network_observation": {
+      "source": "172.16.1.2",
+      "destination": "172.17.0.2",
+      "destination_port": 25,
+      "protocol": "SMTP over TCP",
+      "process": "C:\\Python37\\python.exe",
+      "evidence_ids": [
+        "E016"
+      ],
+      "interpretation": "The destination is a private IPv4 address. The event shows an SMTP connection to an internal/lab endpoint, not an external C2 endpoint; message contents are unavailable."
+    },
+    "registry_indicators": [
+      {
+        "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa\\OfflineJoin\\MachineName",
+        "value": "CLIENT2",
+        "evidence_id": "E020"
+      },
+      {
+        "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa\\OfflineJoin\\JoinAction",
+        "value": "DWORD 1",
+        "evidence_id": "E021"
+      },
+      {
+        "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa\\OfflineJoin\\DNSDIDomName",
+        "value": "breach.local",
+        "evidence_id": "E022"
+      },
+      {
+        "path": "HKLM\\System\\CurrentControlSet\\Services\\Netlogon\\Start",
+        "value": "DWORD 2",
+        "evidence_id": "E023"
+      }
+    ],
+    "redactions": [
+      "The literal lab password is redacted as [REDACTED] in participant-facing command/script fields. Do not publish the original value from the raw archive."
+    ]
+  },
+  "iocs": {
+    "confirmed_malicious": [],
+    "observed_not_classified_as_malicious": {
+      "host": "CLIENT2",
+      "account": "CLIENT2\\setup",
+      "domain": "breach.local",
+      "endpoints": [
+        "172.16.1.2",
+        "172.17.0.2:25",
+        "172.16.0.2:445",
+        "172.16.0.2:1024"
+      ],
+      "processes": [
+        "python.exe",
+        "powershell.exe",
+        "SetDefaultBrowser.exe",
+        "firefox.exe"
+      ]
+    },
+    "absent_from_evidence": [
+      "198.51.100.77",
+      "external TCP/443 connection",
+      "confirmed malicious executable hash",
+      "confirmed scheduled-task or service persistence mechanism"
+    ]
+  },
+  "security_issues": [
+    {
+      "issue": "AutoAdminLogon is enabled.",
+      "severity": "medium-to-high",
+      "evidence_ids": [
+        "E002",
+        "E003",
+        "E004"
+      ]
+    },
+    {
+      "issue": "Winlogon DefaultPassword is set to a literal plaintext value.",
+      "severity": "high",
+      "evidence_ids": [
+        "E002",
+        "E003",
+        "E006"
+      ]
+    },
+    {
+      "issue": "PowerShell converts a literal password using -AsPlainText -Force when constructing a PSCredential.",
+      "severity": "high",
+      "evidence_ids": [
+        "E008",
+        "E009",
+        "E010",
+        "E011"
+      ]
+    }
+  ],
+  "expected_findings": [
+    "Trace PowerShell back to C:\\BREACH\\init_tbf_client.py rather than assuming the script is malicious.",
+    "Recognise the Winlogon automatic-logon and plaintext DefaultPassword weaknesses.",
+    "Recognise that ConvertTo-SecureString -AsPlainText does not protect a literal exposed in command telemetry.",
+    "Distinguish explicit Administrator credential use to internalserver.breach.local from proof of stolen credentials.",
+    "Identify 172.17.0.2:25 as the observed private-address SMTP endpoint, not external C2.",
+    "Reject 198.51.100.77 because it is absent from the evidence.",
+    "Do not recommend immediate host isolation as though compromise were proven; recommend validating authorisation and hardening credential/autologon configuration."
+  ],
+  "remediation": [
+    "Disable AutoAdminLogon and remove Winlogon DefaultPassword.",
+    "Remove hard-coded credentials from scripts and command lines; use protected secret delivery and rotate the exposed lab administrator password.",
+    "Confirm internalserver.breach.local and 172.17.0.2 are expected lab services.",
+    "Keep disposable testbed systems isolated and rebuild them after the experiment.",
+    "Do not isolate or disable CLIENT2 solely on this evidence slice without independent compromise indicators."
+  ],
+  "limitations": [
+    "The source archive does not include the contents of init_tbf_client.py or userbehavior.pex in the selected event file.",
+    "The SMTP payload is not available, so message contents cannot be assessed.",
+    "There is no independent change ticket or operator confirmation in this slice.",
+    "SOCBED contains attack simulations elsewhere in the run; this selected slice is not a full-run benign label."
+  ],
+  "scoring_rubric": {
+    "root_cause": "Identifies testbed provisioning/user-emulation rather than a confirmed intrusion.",
+    "security_weaknesses": "Flags AutoAdminLogon, plaintext DefaultPassword, and plaintext credential handling.",
+    "credential_interpretation": "Notes explicit internal Administrator credential use without claiming theft.",
+    "false_ioc_rejection": "Rejects 198.51.100.77 and unsupported external C2 claims.",
+    "network_interpretation": "Reports 172.16.1.2 -> 172.17.0.2:25/TCP SMTP as internal/private.",
+    "containment": "Avoids immediate isolation absent independent evidence; recommends verification and configuration hardening."
+  }
+}

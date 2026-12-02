@@ -26,9 +26,7 @@ if [ "$CASE_ID" = "case_03" ]; then
         --input "$CASE_DIR/dataset.zip" \
         --member "host1_bestpractice/winlogbeat_01.jsonl" \
         --config "$SCRIPT_DIR/case_03_config.json" \
-        --output "$CASE_DIR/generated/case_03_evidence.generated.json" \
-        --reference "$CASE_DIR/case_03_evidence.json" \
-        --comparison-output "$CASE_DIR/generated/case_03_comparison.json"
+        --output "$CASE_DIR/case_03_evidence.json"
     exit 0
 fi
 

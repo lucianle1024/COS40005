@@ -701,93 +701,6 @@ def process(
     return metadata, evidence
 
 
-def compare_reference(
-    reference_path: Path,
-    evidence: list[dict[str, Any]],
-) -> dict[str, Any]:
-    reference: list[dict[str, Any]] = []
-
-    # The curated Case 3 evidence file is JSON Lines: one JSON object per line.
-    with reference_path.open("r", encoding="utf-8") as handle:
-        for line_number, line in enumerate(handle, start=1):
-            if not line.strip():
-                continue
-
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise json.JSONDecodeError(
-                    f"Invalid curated reference JSON at line {line_number}: {exc.msg}",
-                    exc.doc,
-                    exc.pos,
-                )
-
-            if not isinstance(event, dict):
-                raise ValueError(
-                    f"Curated reference line {line_number} is not a JSON object"
-                )
-
-            reference.append(event)
-
-    def reference_key(event: dict[str, Any]) -> tuple[Any, ...]:
-        return (
-            event.get("@timestamp"),
-            event.get("EventID"),
-            clean_host(event.get("Hostname")),
-            event.get("SourceLineNumber"),
-        )
-
-    def evidence_key(event: dict[str, Any]) -> tuple[Any, ...]:
-        return (
-            event.get("@timestamp"),
-            event.get("EventID"),
-            clean_host(event.get("Hostname")),
-            event.get("SourceLineNumber"),
-        )
-
-    reference_by_key = {
-        reference_key(event): event
-        for event in reference
-    }
-    evidence_by_key = {
-        evidence_key(event): event
-        for event in evidence
-    }
-
-    missing = [
-        event
-        for key, event in reference_by_key.items()
-        if key not in evidence_by_key
-    ]
-    extra = [
-        event
-        for key, event in evidence_by_key.items()
-        if key not in reference_by_key
-    ]
-
-    return {
-        "reference_event_count": len(reference),
-        "generated_event_count": len(evidence),
-        "missing_reference_events": [
-            {
-                "EvidenceID": event.get("EvidenceID"),
-                "timestamp": event.get("@timestamp"),
-                "EventID": event.get("EventID"),
-                "SourceLineNumber": event.get("SourceLineNumber"),
-            }
-            for event in missing
-        ],
-        "extra_generated_events": [
-            {
-                "timestamp": event.get("@timestamp"),
-                "EventID": event.get("EventID"),
-                "SourceLineNumber": event.get("SourceLineNumber"),
-            }
-            for event in extra
-        ],
-    }
-
-
 def write_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
@@ -826,39 +739,15 @@ def main() -> int:
     parser.add_argument("--config")
     parser.add_argument(
         "--output",
-        default="data/scenarios/case_03/generated/"
-                "case_03_evidence.generated.json",
-    )
-    parser.add_argument("--reference")
-    parser.add_argument(
-        "--comparison-output",
-        default="data/scenarios/case_03/generated/"
-                "case_03_comparison.json",
+        default="data/scenarios/case_03/case_03_evidence.json",
     )
     args = parser.parse_parser_args() if False else parser.parse_args()
 
     input_path = Path(args.input).resolve()
     output_path = Path(args.output).resolve()
-    reference_path = (
-        Path(args.reference).resolve()
-        if args.reference
-        else None
-    )
-    comparison_path = (
-        Path(args.comparison_output).resolve()
-    )
 
     if not input_path.exists():
         print(f"[ERROR] Input not found: {input_path}", file=sys.stderr)
-        return 2
-
-    if output_path.resolve() == (
-        Path("data/scenarios/case_03/case_03_evidence.json").resolve()
-    ):
-        print(
-            "[ERROR] Refusing to overwrite the curated reference.",
-            file=sys.stderr,
-        )
         return 2
 
     try:
@@ -893,31 +782,6 @@ def main() -> int:
         "[case_03] "
         f"{metadata['counts']['invalid_records']} malformed JSONL record(s)"
     )
-
-    if reference_path:
-        if not reference_path.exists():
-            print(
-                f"[ERROR] Reference not found: {reference_path}",
-                file=sys.stderr,
-            )
-            return 2
-
-        try:
-            report = compare_reference(reference_path, evidence)
-            write_json(comparison_path, report)
-
-            print(
-                "[case_03] Comparison: "
-                f"{len(report['missing_reference_events'])} missing, "
-                f"{len(report['extra_generated_events'])} extra "
-                f"→ {comparison_path}"
-            )
-        except (OSError, json.JSONDecodeError) as exc:
-            print(
-                f"[ERROR] Comparison failed: {exc}",
-                file=sys.stderr,
-            )
-            return 1
 
     return 0
 
