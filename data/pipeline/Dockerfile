@@ -28,6 +28,9 @@ COPY data/pipeline/2_extract.py /app/data/pipeline/2_extract.py
 COPY data/pipeline/run_pipeline.sh /app/data/pipeline/run_pipeline.sh
 COPY data/pipeline/encrypt.sh /app/data/pipeline/encrypt.sh
 
+COPY data/pipeline/case_03_workflow.py /app/data/pipeline/case_03_workflow.py
+COPY data/pipeline/case_03_config.json /app/data/pipeline/case_03_config.json
+
 ENV ZIRCOLITE_BIN=/app/data/pipeline/Zircolite-4.9.0-linux-x64/Zircolite
 WORKDIR /app
 

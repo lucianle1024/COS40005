@@ -164,7 +164,6 @@ def main():
     print(f"[2_extract] Done — {len(records)} events → {output_path}")             
                                                                                     
     con.close()                                                                    
-                                                                                    
-                                                                                    
+                                                                                                                                     
 if __name__ == "__main__":                                                         
     main() 

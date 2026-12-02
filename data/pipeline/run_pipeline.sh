@@ -21,6 +21,20 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 CASE_DIR="$REPO_ROOT/data/scenarios/$CASE_ID"
 
+if [ "$CASE_ID" = "case_03" ]; then
+    python3 "$SCRIPT_DIR/case_03_workflow.py" \
+        --input "$CASE_DIR/dataset.zip" \
+        --member "host1_bestpractice/winlogbeat_01.jsonl" \
+        --config "$SCRIPT_DIR/case_03_config.json" \
+        --output "$CASE_DIR/case_03_evidence.json"
+
+    EVIDENCE_ARCHIVE_PASSWORD="${EVIDENCE_ARCHIVE_PASSWORD:-infected}" \
+        bash "$SCRIPT_DIR/encrypt.sh" "$CASE_ID"
+
+    rm -f "$CASE_DIR/case_03_evidence.json"
+    exit 0
+fi
+
 # Find the raw zip
 ZIP_PATH="$(find "$CASE_DIR" -maxdepth 1 -name "*.zip" | head -1)"
 if [ -z "$ZIP_PATH" ]; then
