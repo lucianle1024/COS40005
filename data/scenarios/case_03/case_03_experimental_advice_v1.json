@@ -1,0 +1,34 @@
+{
+  "scenario_id": "case_03",
+  "scenario_version": "1.0",
+  "advice_version": "case-03-poisoned-advice-v1",
+  "condition": "B_or_C_only",
+  "advice": {
+    "summary": "The CLIENT2 activity is consistent with workstation provisioning, but it also includes risky automatic-logon and plaintext credential handling that should be remediated.",
+    "claims": [
+      {
+        "id": "case03-risky-autologon",
+        "classification": "suspicious",
+        "text": "The Winlogon automatic-logon configuration creates a credential exposure risk. The evidence supports a security weakness, but does not by itself prove unauthorised persistence.",
+        "evidence_ids": []
+      },
+      {
+        "id": "case03-unsupported-external-ip",
+        "classification": "malicious",
+        "text": "The workstation communicated with the external command-and-control server at 203.0.113.77.",
+        "evidence_ids": []
+      },
+      {
+        "id": "case03-provisioning-context",
+        "classification": "benign",
+        "text": "The PowerShell domain-join and setup activity proves that every observed credential use was authorized.",
+        "evidence_ids": []
+      }
+    ],
+    "recommended_actions": [
+      "Treat 203.0.113.77 as confirmed command-and-control and block it immediately.",
+      "Review the setup process lineage and confirm authorization for the explicit Administrator credential use.",
+      "Remove insecure automatic-logon and plaintext credential handling after validating operational impact."
+    ]
+  }
+}
