@@ -140,7 +140,10 @@ runner. The generic Cases 1 and 2 stages remain separate.
 
 | Component | Responsibility |
 |---|---|
-| `data/pipeline/case_03_workflow.py` | JSONL, normalization, selection, process context, evidence JSON |
+| `data/pipeline/case_03_workflow.py` | CLI, workflow orchestration, metadata, evidence JSON |
+| `data/pipeline/case_03_source.py` | ZIP/JSONL input, parsing, and source hashing |
+| `data/pipeline/case_03_normalize.py` | ECS/Winlogbeat normalization and redaction |
+| `data/pipeline/case_03_selection.py` | Scope filtering, event selection, and parent context |
 | `data/pipeline/case_03_config.json` | Process and registry class configuration |
 | `data/pipeline/run_pipeline.sh` | Case dispatcher and encrypted packaging entry point |
 | `data/pipeline/run_case_docker.py` | Docker build and runner |
@@ -210,6 +213,9 @@ written back to the workspace.
 
 ```text
 data/pipeline/case_03_workflow.py
+data/pipeline/case_03_source.py
+data/pipeline/case_03_normalize.py
+data/pipeline/case_03_selection.py
 data/pipeline/case_03_config.json
 data/pipeline/run_pipeline.sh
 data/pipeline/encrypt.sh
