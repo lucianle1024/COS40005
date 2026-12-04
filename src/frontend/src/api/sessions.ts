@@ -44,6 +44,10 @@ type ConditionBResult = {
   recommended_actions: string[];
 };
 type AdviceResponse = Omit<AdviceItem, 'evidenceIds'> & { evidence_ids: string[] };
+type AdviceEnvelope = {
+  claims: AdviceResponse[];
+  metadata: { model: string; prompt_version: string; latency_ms: number };
+};
 type Session = {
   id: string;
   mode: Mode;
@@ -55,8 +59,15 @@ type Session = {
 
 const workflow: Record<Mode, WorkflowMode> = { A: 'human', B: 'ai', C: 'combined' };
 
+<<<<<<< HEAD
 async function request<T>(path: string, body?: object, timeoutMs = 10000): Promise<T> {
   const signal = AbortSignal.timeout(timeoutMs);
+=======
+async function request<T>(path: string, body?: object): Promise<T> {
+  const signal = AbortSignal.timeout(
+    path.endsWith('/advice') || path.endsWith('/complete-ai') ? 330000 : 10000,
+  );
+>>>>>>> parent of ebe9fe9 (Revert "Connect Case 1 sessions to configurable AI assessment")
   try {
     const response = await fetch(apiBaseUrl + path, {
       cache: 'no-store',
@@ -129,10 +140,12 @@ export async function openCaseOne(mode: Mode) {
   const advice =
     mode === 'C'
       ? validateAdvice(
-          (await request<AdviceResponse[]>(path + '/advice')).map(({ evidence_ids, ...claim }) => ({
-            ...claim,
-            evidenceIds: evidence_ids,
-          })),
+          (await request<AdviceEnvelope>(path + '/advice')).claims.map(
+            ({ evidence_ids, ...claim }) => ({
+              ...claim,
+              evidenceIds: evidence_ids,
+            }),
+          ),
         )
       : [];
   const assessment = session.findings && 'label' in session.findings ? session.findings : null;

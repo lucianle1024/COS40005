@@ -8,8 +8,12 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+<<<<<<< HEAD
 from app.ai.condition_b_eval import OLLAMA_MODELS, analyze_condition_b
 from app.ai.providers import case_advice
+=======
+from app.ai.router import complete_assessment, get_advice as generate_advice
+>>>>>>> parent of ebe9fe9 (Revert "Connect Case 1 sessions to configurable AI assessment")
 from app.db.repositories import Sessions
 from app.domain.rules import InvalidTransition
 from app.domain.types import Action, Mode
@@ -105,18 +109,26 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
     def finalise(session_id: str, findings: Findings):
         return save_findings(session_id, findings, Action.FINALISE)
 
-    @router.get("/{session_id}/advice", response_model=list[AdviceClaim])
+    @router.get("/{session_id}/advice")
     def get_advice(session_id: str):
         session = get_session(session_id)
         if session["mode"] != Mode.COMBINED.value:
             raise HTTPException(403, "Advice is only available in Human + AI sessions.")
-        return case_advice(load_case())
+        if session.get("ai_advice") is not None:
+            return {"claims": session["ai_advice"], "metadata": session["ai_metadata"]}
+        try:
+            claims, metadata = generate_advice(load_case())
+            cached = store.cache_advice(session_id, [claim.model_dump() for claim in claims], metadata)
+            return {"claims": cached["ai_advice"], "metadata": cached["ai_metadata"]}
+        except Exception as error:
+            raise HTTPException(502, f"AI advice generation failed: {error}") from error
 
     @router.post("/{session_id}/complete-ai")
     def complete_ai(session_id: str):
         session = get_session(session_id)
         if session["mode"] != Mode.AI.value or session["status"] != "active":
             raise HTTPException(409, "Only active AI-only sessions can complete automatically.")
+<<<<<<< HEAD
         with _condition_b_lock(session_id):
             session = get_session(session_id)
             if session["status"] == "finalised":
@@ -130,5 +142,13 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
             except ValueError as error:
                 raise HTTPException(502, f"Condition B returned an invalid report: {error}") from error
             return apply(session_id, Action.COMPLETE_AI, result.model_dump())
+=======
+        try:
+            result, metadata = complete_assessment(load_case())
+            payload = result.model_dump() | {"ai_metadata": metadata}
+            return apply(session_id, Action.COMPLETE_AI, payload)
+        except Exception as error:
+            raise HTTPException(502, f"AI assessment failed: {error}") from error
+>>>>>>> parent of ebe9fe9 (Revert "Connect Case 1 sessions to configurable AI assessment")
 
     return router
