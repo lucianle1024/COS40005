@@ -44,7 +44,7 @@ function CaseSelection() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {selectedCase === 'demo' || loadConnectedCase ? (
-      <App loadConnectedCase={loadConnectedCase} />
+      <App loadConnectedCase={loadConnectedCase} initialMode={mode} />
     ) : (
       <CaseSelection />
     )}

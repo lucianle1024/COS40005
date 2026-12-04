@@ -14,6 +14,7 @@ export interface InvestigationCase {
   evidence: EvidenceRecord[];
   advice: AdviceItem[];
   automatedAssessment: AutomatedAssessment;
+  conditionBReport?: ConditionBReport;
 }
 export interface EvidenceRecord {
   id: Identifier;
@@ -36,4 +37,22 @@ export interface AutomatedAssessment {
   rationale: string;
   evidenceIds: EvidenceIds;
   limitations: string[];
+}
+export interface ConditionBReport {
+  model: string;
+  promptVersion: string;
+  runDurationMs: number;
+  summary: string;
+  reportedIocs: {
+    type: 'ip' | 'domain' | 'md5' | 'sha1' | 'sha256';
+    value: string;
+    evidenceIds: EvidenceIds;
+    confidence: 'High' | 'Medium' | 'Low';
+  }[];
+  timeline: {
+    timestamp: string;
+    description: string;
+    evidenceIds: EvidenceIds;
+  }[];
+  recommendedActions: string[];
 }

@@ -14,7 +14,7 @@ Open localhost. If the backend is on another port, set `VITE_API_BASE_URL` befor
 
 ## Case selection
 
-- **Case 1** opens the connected Windows-event workbench. Human only allows investigation and findings. AI only runs the server's fixed-rule assessment. Human + AI loads fixed-rule advice with links to matching Case 1 records. Review choices stay in the open workspace. Analyst findings save to SQLite.
+- **Case 1** opens the connected Windows-event workbench. Human only allows investigation and findings. AI only runs the server-configured local Ollama model and displays its saved structured report; inference may take several minutes. Human + AI loads fixed-rule advice with links to matching Case 1 records. Review choices stay in the open workspace. Analyst findings save to SQLite.
 - **Phishing demo** opens the four-record fixture and supports all three demo modes. Its draft storage is browser-local.
 
 ## Connected findings

@@ -5,7 +5,7 @@ Jira: SCRUM-126. Baseline: main `74f063f85978ea8d134ea78773b7c7dc623261f6` (2026
 ## Input contract
 
 - A/C: existing session object (`id`, `case_id`, `case_version`, `mode`, `status: finalised`, `findings`). Tin/Phi to agree and persist a new `findings.reported_iocs` list. Each IOC is `{ "type": "domain", "value": "alpha.example", "evidence_ids": ["EVENT-1"] }` (synthetic example). Preserve existing classification, reasoning and citations. Do not extract IOCs from free text. Missing/null list is rejected; explicitly empty list is a completed report with no IOCs.
-- B: standalone `ConditionBResult`, with `scenario_id`, `scenario_version`, `condition: B`, `reported_iocs`, `model`, `prompt_version`, `run_duration_ms`. The researcher assigns a unique run ID externally. The current `condition-b-v1` allows ip/domain/md5/sha256 only; block scoring if the reference requires SHA-1. Review future prompt/schema versions before enabling them. Do not substitute the fixed-rule `/complete-ai` output.
+- B: `ConditionBResult` stored in the matching AI-only session's `findings`, with `scenario_id`, `scenario_version`, `condition: B`, `reported_iocs`, `model`, `prompt_version`, and `run_duration_ms`. Use the session ID as the adapter's run ID. `condition-b-v1` remains limited to ip/domain/md5/sha256; `condition-b-v2` adds SHA-1. The v2 implementation is available for team review but does not itself constitute approval of the prompt, rubric, or participant-study workflow. Do not substitute the separate fixed-rule `/investigate` output.
 - Researcher inputs: actual scenario identity and evidence IDs from the matching scenario export, private truth file path, independently recorded reference SHA-256 and rubric version. If the truth omits scenario version, the caller must bind its reviewed hash to the scenario version externally. A/C supported IOC types must reflect the implemented and reviewed report contract, not merely the scorer's capabilities.
 - A/C telemetry: persisted events for the same session; submit report ID must equal session ID. The existing scorer checks basic timing and duplicates. Full telemetry validity and authoritative finalisation are SCRUM-127 requirements. Missing events mean missing timing, not zero. B has no participant events; its provider runtime is separate from human investigation duration.
 
@@ -19,11 +19,11 @@ Run from repository root:
 python -m unittest discover -s research/evaluation -p "test_report_adapter.py" -v
 ```
 
-The 22 tests use temporary synthetic references and require no real dataset, API keys or model calls. Existing scorer regression tests also load a private Case 1 reference at `data/scenarios/case_01/case_01_truth.json`. Main no longer tracks that file. Do not restore or commit an answer key merely to pass tests. Arrange private fixture access or a separately reviewed test-path change with the team. The full 46-test regression was verified in isolation with the previously verified Case 1 reference, not on a fresh public checkout.
+The 24 tests use temporary synthetic references and require no real dataset, API keys or model calls. Existing scorer regression tests also load a private Case 1 reference at `data/scenarios/case_01/case_01_truth.json`. Main no longer tracks that file. Do not restore or commit an answer key merely to pass tests. Arrange private fixture access or a separately reviewed test-path change with the team. The full 46-test regression was verified in isolation with the previously verified Case 1 reference, not on a fresh public checkout.
 
 ## Before research use
 
 - Agree the A/C report and source capability contract with Tin/Phi, including evidence IDs and finalisation.
-- Coordinate SHA-1 support with Phi/Quang; review the new B prompt/schema version and update the adapter accordingly.
+- Review the implemented B v2 SHA-1 prompt/schema capability with Phi/Quang before scoring participant data; the adapter preserves v1 capability limits.
 - Huy/Nhat approve and record the rubric version, reference hash and case version in SCRUM-124. The function checks supplied metadata but cannot establish team approval by itself.
 - SCRUM-127 validates actual report export and telemetry across conditions. Until then use synthetic tests only.
