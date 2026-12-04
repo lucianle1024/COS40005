@@ -23,6 +23,21 @@ def case_evidence(tmp_path, monkeypatch):
     monkeypatch.setattr("app.api.sessions.CASE_PATH", evidence_path)
 
 
+def test_case_endpoint_accepts_pretty_printed_json_array(tmp_path, monkeypatch):
+    evidence_path = tmp_path / "case-array.json"
+    records = [{"EventID": 7}, {"EventID": 1}]
+    evidence_path.write_text(json.dumps(records, indent=2), encoding="utf-8-sig")
+    monkeypatch.setattr("app.api.sessions.CASE_PATH", evidence_path)
+
+    with TestClient(create_app(tmp_path / "array-test.sqlite3")) as client:
+        response = client.get("/sessions/case-01")
+
+    assert response.status_code == 200
+    evidence = response.json()["evidence"]
+    assert [item["id"] for item in evidence] == ["EVENT-1", "EVENT-2"]
+    assert [json.loads(item["text"]) for item in evidence] == records
+
+
 def test_evidence_view_persists_once_for_an_active_human_session(tmp_path):
     db = tmp_path / "sessions.sqlite3"
     with TestClient(create_app(db)) as client:

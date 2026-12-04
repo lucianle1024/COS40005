@@ -22,7 +22,7 @@ function CaseSelection() {
         <p>
           {activeId
             ? 'Continue your Case 1 session in the mode you selected.'
-            : 'Investigate 350 Windows event records. Select a mode to open your session.'}
+            : 'Investigate Windows event records. Select a mode to open your session.'}
         </p>
         <nav className="case-navigation-modes" aria-label="Case 1 modes">
           {activeId ? (

@@ -1,4 +1,5 @@
 """Open Case 1 sessions and persist draft or final findings."""
+import json
 import os
 from pathlib import Path
 from typing import Literal
@@ -43,11 +44,17 @@ class Findings(BaseModel):
 
 
 def load_case() -> ScenarioInput:
+    content = CASE_PATH.read_text(encoding="utf-8-sig")
+    records = (
+        (json.dumps(event) for event in json.loads(content))
+        if content.lstrip().startswith("[")
+        else content.splitlines()
+    )
     return ScenarioInput(
         id=CASE_ID, version=CASE_VERSION, title="Endpoint Script Execution Alert",
         evidence=[
             {"id": f"EVENT-{index}", "type": "windows-event", "text": line}
-            for index, line in enumerate(CASE_PATH.read_text(encoding="utf-8-sig").splitlines(), 1)
+            for index, line in enumerate(records, 1)
             if line.strip()
         ],
     )
