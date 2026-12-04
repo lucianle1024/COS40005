@@ -22,7 +22,7 @@ class ReportAdapterTests(unittest.TestCase):
         self.human = {"id": "demo-run", "case_id": "demo", "case_version": "1.0", "mode": "A",
                       "status": "finalised", "findings": {"reported_iocs": self.items}}
         self.ai = {"condition": "B", "scenario_id": "demo", "scenario_version": "1.0",
-                   "model": "synthetic-model", "prompt_version": "condition-b-v1",
+                   "model": "synthetic-model", "prompt_version": "condition-b-v2",
                    "run_duration_ms": 1250, "reported_iocs": copy.deepcopy(self.items)}
         self.types = {"ip", "domain", "md5", "sha1", "sha256"}
         self.write_truth()
@@ -104,10 +104,21 @@ class ReportAdapterTests(unittest.TestCase):
         self.items[0]["evidence_ids"] = []
         with self.assertRaises(ValueError): self.evaluate()
 
-    def test_b_sha1_coverage_rejected(self):
+    def test_b_v1_sha1_coverage_rejected(self):
         self.truth["truth_iocs"].append({"type": "sha1", "value": "a"*40})
         self.write_truth()
+        self.ai["prompt_version"] = "condition-b-v1"
         with self.assertRaisesRegex(ValueError, "cannot represent"): self.evaluate(self.ai, run_id="ai-demo")
+
+    def test_b_v2_supports_sha1(self):
+        self.truth["truth_iocs"].append({"type": "sha1", "value": "a"*40})
+        self.ai["reported_iocs"].append(
+            {"type": "sha1", "value": "a"*40, "evidence_ids": ["EVENT-1"]}
+        )
+        self.write_truth()
+        result = self.evaluate(self.ai, run_id="ai-demo")
+        self.assertEqual(result["tp"], 2)
+        self.assertEqual(result["evidence_ids"], ["EVENT-1"])
 
     def test_a_sha1_coverage_rejected(self):
         self.truth["truth_iocs"].append({"type": "sha1", "value": "a"*40})
@@ -135,6 +146,11 @@ class ReportAdapterTests(unittest.TestCase):
     def test_unknown_b_prompt_rejected(self):
         self.ai["prompt_version"] = "unreviewed"
         with self.assertRaises(ValueError): self.evaluate(self.ai, run_id="ai-demo")
+
+    def test_invalid_b_prompt_version_type_rejected(self):
+        self.ai["prompt_version"] = []
+        with self.assertRaisesRegex(ValueError, "Unreviewed Condition B prompt version"):
+            self.evaluate(self.ai, run_id="ai-demo")
 
 
 if __name__ == "__main__":

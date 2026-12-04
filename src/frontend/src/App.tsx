@@ -19,13 +19,14 @@ import type { DatasetOption } from './components/DatasetSelector';
 export interface AppProps {
   loadCase?: CaseLoader;
   loadConnectedCase?: ConnectedCaseLoader;
+  initialMode?: 'A' | 'B' | 'C';
 }
 
 const DATASET_OPTIONS: DatasetOption[] = [
   { id: 'case-01', label: 'Case 01 — Phishing & PowerShell', category: 'Sysmon/Zeek' },
 ];
 
-export default function App({ loadCase, loadConnectedCase }: AppProps) {
+export default function App({ loadCase, loadConnectedCase, initialMode }: AppProps) {
   const [selectedDatasetId, setSelectedDatasetId] = useState('case-01');
   const activeLoader = useCallback(
     () => (loadCase ? loadCase() : loadDemoCase(selectedDatasetId)),
@@ -38,6 +39,7 @@ export default function App({ loadCase, loadConnectedCase }: AppProps) {
     startedAt,
     loading,
     loadFailed,
+    loadError,
     activeId,
     dirty,
     saveStatus,
@@ -107,7 +109,11 @@ export default function App({ loadCase, loadConnectedCase }: AppProps) {
             <Icon name="record" size={28} />
             <h1>Opening the workspace</h1>
             <p role="status">
-              {connected ? 'Opening Case 1 session…' : 'Loading synthetic case records...'}
+              {connected && initialMode === 'B'
+                ? 'Running the configured local AI model. Analysis may take several minutes...'
+                : connected
+                  ? 'Opening Case 1 session…'
+                  : 'Loading synthetic case records...'}
             </p>
           </div>
         ) : loadFailed ? (
@@ -115,7 +121,7 @@ export default function App({ loadCase, loadConnectedCase }: AppProps) {
             <h1>Case unavailable</h1>
             <p role="alert">
               {connected
-                ? 'Could not open Case 1. Check that the session API is running, then try again.'
+                ? `Could not open Case 1. ${loadError || 'Check the backend connection and try again.'}`
                 : 'Could not load the demonstration case. No substitute data has been shown.'}
             </p>
             <button type="button" className="primary-button" onClick={retry}>
@@ -265,8 +271,9 @@ export default function App({ loadCase, loadConnectedCase }: AppProps) {
       >
         {connected ? (
           <p>
-            Case 1 uses server-backed sessions and findings. Mode B runs a fixed-rule assessment.
-            Mode C shows fixed-rule advice. Reviews are kept while this workspace is open.
+            Case 1 uses server-backed sessions and findings. Mode B runs a local Ollama model and
+            saves its structured report. Mode C shows fixed-rule advice. Reviews are kept while this
+            workspace is open.
           </p>
         ) : (
           <div className="about-copy">

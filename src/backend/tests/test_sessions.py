@@ -1,8 +1,12 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event, Lock
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 import pytest
 
+from app.db.repositories import Sessions
 from app.main import create_app
 
 
@@ -47,7 +51,33 @@ def test_human_session_lifecycle(tmp_path, mode):
         assert reopened.get(url).json() == final.json()
 
 
-def test_ai_only_uses_automated_result(tmp_path):
+def test_ai_only_saves_condition_b_model_report(tmp_path, monkeypatch):
+    report = {
+        "scenario_id": "case_01",
+        "scenario_version": "1.0",
+        "condition": "B",
+        "model": "mistral:7b",
+        "prompt_version": "condition-b-v2",
+        "run_duration_ms": 1234,
+        "summary": "Synthetic report summary.",
+        "reported_iocs": [
+            {
+                "type": "sha1",
+                "value": "a" * 40,
+                "evidence_ids": ["EVENT-1"],
+                "confidence": "Low",
+            }
+        ],
+        "timeline": [],
+        "recommended_actions": [],
+    }
+
+    def analyze(scenario, *, model):
+        assert scenario.id == "case_01"
+        assert model == "mistral:7b"
+        return SimpleNamespace(model_dump=lambda: report)
+
+    monkeypatch.setattr("app.api.sessions.analyze_condition_b", analyze)
     with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
         assert client.post("/sessions", json={
             "case_id": "case_01", "case_version": "unknown", "mode": "B",
@@ -62,9 +92,92 @@ def test_ai_only_uses_automated_result(tmp_path):
         }).status_code == 409
         result = client.post(url + "/complete-ai")
         assert result.status_code == 200
-        assert result.json()["findings"]["prototype"] == "fixed-rule-v2"
+        assert result.json()["findings"] == report
         assert result.json()["status"] == "finalised"
         assert client.post(url + "/complete-ai").status_code == 409
+
+
+def test_ai_only_reports_local_model_unavailable(tmp_path, monkeypatch):
+    def analyze(scenario, *, model):
+        raise RuntimeError("Cannot connect to Ollama")
+
+    monkeypatch.setattr("app.api.sessions.analyze_condition_b", analyze)
+    with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
+        session = client.post("/sessions", json={
+            "case_id": "case_01", "case_version": "1.0", "mode": "B",
+        }).json()
+
+        response = client.post(f"/sessions/{session['id']}/complete-ai")
+
+        assert response.status_code == 503
+        assert "Ollama" in response.json()["detail"]
+
+
+def test_concurrent_ai_completion_runs_the_model_once(tmp_path, monkeypatch):
+    report = {
+        "scenario_id": "case_01",
+        "scenario_version": "1.0",
+        "condition": "B",
+        "model": "mistral:7b",
+        "prompt_version": "condition-b-v2",
+        "run_duration_ms": 1234,
+        "summary": "Synthetic report summary.",
+        "reported_iocs": [],
+        "timeline": [],
+        "recommended_actions": [],
+    }
+    model_started = Event()
+    second_request_read_session = Event()
+    release_model = Event()
+    call_lock = Lock()
+    calls = 0
+    reads = 0
+    read_lock = Lock()
+
+    def analyze(scenario, *, model):
+        nonlocal calls
+        with call_lock:
+            calls += 1
+        model_started.set()
+        assert release_model.wait(5)
+        return SimpleNamespace(model_dump=lambda: report)
+
+    monkeypatch.setattr("app.api.sessions.analyze_condition_b", analyze)
+    original_get = Sessions.get
+
+    def tracked_get(store, session_id):
+        nonlocal reads
+        with read_lock:
+            reads += 1
+            if reads == 3:
+                second_request_read_session.set()
+        return original_get(store, session_id)
+
+    monkeypatch.setattr(Sessions, "get", tracked_get)
+    with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
+        session = client.post("/sessions", json={
+            "case_id": "case_01", "case_version": "1.0", "mode": "B",
+        }).json()
+        url = f"/sessions/{session['id']}/complete-ai"
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(client.post, url)
+            assert model_started.wait(5)
+            second = executor.submit(client.post, url)
+            assert second_request_read_session.wait(5)
+            release_model.set()
+            responses = [first.result(timeout=10), second.result(timeout=10)]
+
+    assert calls == 1
+    assert [response.status_code for response in responses] == [200, 200]
+    assert responses[0].json()["findings"] == report
+    assert responses[1].json()["findings"] == report
+
+
+def test_condition_b_rejects_hosted_model_configuration(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOC_CONDITION_B_MODEL", "gemini-3.5-flash-lite")
+
+    with pytest.raises(ValueError, match="local Ollama models"):
+        create_app(tmp_path / "sessions.sqlite3")
 
 
 def test_advice_is_scoped_to_the_combined_session_and_its_case_records(tmp_path):
