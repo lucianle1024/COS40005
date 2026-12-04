@@ -92,6 +92,8 @@ def _generate_ollama_content(
     model: str,
     system_prompt: str,
     contents: str,
+    *,
+    schema: type[BaseModel] = ConditionBModelAnalysis,
 ) -> str:
     host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
     request_body = {
@@ -101,7 +103,7 @@ def _generate_ollama_content(
             {"role": "user", "content": contents},
         ],
         "stream": False,
-        "format": ConditionBModelAnalysis.model_json_schema(),
+        "format": schema.model_json_schema(),
         "options": {"temperature": 0},
     }
     request = urllib.request.Request(

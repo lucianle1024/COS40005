@@ -44,6 +44,10 @@ type ConditionBResult = {
   recommended_actions: string[];
 };
 type AdviceResponse = Omit<AdviceItem, 'evidenceIds'> & { evidence_ids: string[] };
+type AdviceEnvelope = {
+  claims: AdviceResponse[];
+  metadata: { model: string; prompt_version: string; latency_ms: number };
+};
 type Session = {
   id: string;
   mode: Mode;
@@ -129,10 +133,12 @@ export async function openCaseOne(mode: Mode) {
   const advice =
     mode === 'C'
       ? validateAdvice(
-          (await request<AdviceResponse[]>(path + '/advice')).map(({ evidence_ids, ...claim }) => ({
-            ...claim,
-            evidenceIds: evidence_ids,
-          })),
+          (await request<AdviceEnvelope>(path + '/advice')).claims.map(
+            ({ evidence_ids, ...claim }) => ({
+              ...claim,
+              evidenceIds: evidence_ids,
+            }),
+          ),
         )
       : [];
   const assessment = session.findings && 'label' in session.findings ? session.findings : null;
