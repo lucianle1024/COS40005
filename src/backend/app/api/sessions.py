@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.ai.condition_b_eval import OLLAMA_MODELS, analyze_condition_b
-from app.ai.providers import case_advice
+from app.ai.router import get_advice as generate_advice
 from app.db.repositories import Sessions
 from app.domain.rules import InvalidTransition
 from app.domain.types import Action, Mode
