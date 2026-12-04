@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.ai.router import complete_assessment, get_advice as generate_advice
+from app.ai.providers import case_advice, label_case
 from app.db.repositories import Sessions
 from app.domain.rules import InvalidTransition
 from app.domain.types import Action, Mode
@@ -91,30 +91,18 @@ def create_router(database_path: Path) -> APIRouter:
     def finalise(session_id: str, findings: Findings):
         return save_findings(session_id, findings, Action.FINALISE)
 
-    @router.get("/{session_id}/advice")
+    @router.get("/{session_id}/advice", response_model=list[AdviceClaim])
     def get_advice(session_id: str):
         session = get_session(session_id)
         if session["mode"] != Mode.COMBINED.value:
             raise HTTPException(403, "Advice is only available in Human + AI sessions.")
-        if session.get("ai_advice") is not None:
-            return {"claims": session["ai_advice"], "metadata": session["ai_metadata"]}
-        try:
-            claims, metadata = generate_advice(load_case())
-            cached = store.cache_advice(session_id, [claim.model_dump() for claim in claims], metadata)
-            return {"claims": cached["ai_advice"], "metadata": cached["ai_metadata"]}
-        except Exception as error:
-            raise HTTPException(502, f"AI advice generation failed: {error}") from error
+        return case_advice(load_case())
 
     @router.post("/{session_id}/complete-ai")
     def complete_ai(session_id: str):
         session = get_session(session_id)
         if session["mode"] != Mode.AI.value or session["status"] != "active":
             raise HTTPException(409, "Only active AI-only sessions can complete automatically.")
-        try:
-            result, metadata = complete_assessment(load_case())
-            payload = result.model_dump() | {"ai_metadata": metadata}
-            return apply(session_id, Action.COMPLETE_AI, payload)
-        except Exception as error:
-            raise HTTPException(502, f"AI assessment failed: {error}") from error
+        return apply(session_id, Action.COMPLETE_AI, label_case(load_case()).model_dump())
 
     return router

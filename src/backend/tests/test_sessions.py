@@ -80,9 +80,7 @@ def test_advice_is_scoped_to_the_combined_session_and_its_case_records(tmp_path)
                 assert response.status_code == 403
                 continue
             assert response.status_code == 200
-            payload = response.json()
-            claims = {claim["id"]: claim for claim in payload["claims"]}
-            assert payload["metadata"]["model"] == "fixed-rule-v2"
+            claims = {claim["id"]: claim for claim in response.json()}
             assert set(claims) == {"powershell", "registry"}
             for claim in claims.values():
                 assert 1 <= len(set(claim["evidence_ids"])) == len(claim["evidence_ids"]) <= 3
