@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.ai.router import complete_assessment, get_advice
+from app.ai.router import complete_assessment, get_advice as generate_advice
 from app.db.repositories import Sessions
 from app.domain.rules import InvalidTransition
 from app.domain.types import Action, Mode
@@ -99,7 +99,7 @@ def create_router(database_path: Path) -> APIRouter:
         if session.get("ai_advice") is not None:
             return {"claims": session["ai_advice"], "metadata": session["ai_metadata"]}
         try:
-            claims, metadata = get_advice(load_case())
+            claims, metadata = generate_advice(load_case())
             cached = store.cache_advice(session_id, [claim.model_dump() for claim in claims], metadata)
             return {"claims": cached["ai_advice"], "metadata": cached["ai_metadata"]}
         except Exception as error:
