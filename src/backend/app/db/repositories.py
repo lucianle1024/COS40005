@@ -22,7 +22,18 @@ class Sessions:
             mode TEXT NOT NULL, status TEXT NOT NULL, started_at TEXT NOT NULL,
             completed_at TEXT, findings TEXT
         )""")
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(investigation_sessions)")}
+        if "ai_advice" not in columns:
+            db.execute("ALTER TABLE investigation_sessions ADD COLUMN ai_advice TEXT")
+        if "ai_metadata" not in columns:
+            db.execute("ALTER TABLE investigation_sessions ADD COLUMN ai_metadata TEXT")
         return db
+
+    def cache_advice(self, session_id: str, claims, metadata):
+        with closing(self._connect()) as db, db:
+            db.execute("UPDATE investigation_sessions SET ai_advice = COALESCE(ai_advice, ?), ai_metadata = COALESCE(ai_metadata, ?) WHERE id = ?",
+                       (json.dumps(claims), json.dumps(metadata), session_id))
+            return self._get(db, session_id)
 
     def open(self, case_id: str, version: str, mode: Mode, attempt_key: UUID | None = None):
         session = {
@@ -67,4 +78,6 @@ class Sessions:
             raise KeyError(session_id)
         session = dict(row)
         session["findings"] = json.loads(session["findings"]) if session["findings"] is not None else None
+        session["ai_advice"] = json.loads(session["ai_advice"]) if session.get("ai_advice") else None
+        session["ai_metadata"] = json.loads(session["ai_metadata"]) if session.get("ai_metadata") else None
         return session
