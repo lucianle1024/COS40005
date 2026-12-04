@@ -23,7 +23,10 @@ type Assessment = {
   prototype: string;
 };
 type AdviceResponse = Omit<AdviceItem, 'evidenceIds'> & { evidence_ids: string[] };
-type AdviceEnvelope = { claims: AdviceResponse[]; metadata: { model: string; prompt_version: string; latency_ms: number } };
+type AdviceEnvelope = {
+  claims: AdviceResponse[];
+  metadata: { model: string; prompt_version: string; latency_ms: number };
+};
 type Session = {
   id: string;
   mode: Mode;
@@ -36,7 +39,9 @@ type Session = {
 const workflow: Record<Mode, WorkflowMode> = { A: 'human', B: 'ai', C: 'combined' };
 
 async function request<T>(path: string, body?: object): Promise<T> {
-  const signal = AbortSignal.timeout(path.endsWith('/advice') || path.endsWith('/complete-ai') ? 330000 : 10000);
+  const signal = AbortSignal.timeout(
+    path.endsWith('/advice') || path.endsWith('/complete-ai') ? 330000 : 10000,
+  );
   try {
     const response = await fetch(apiBaseUrl + path, {
       cache: 'no-store',
@@ -109,10 +114,12 @@ export async function openCaseOne(mode: Mode) {
   const advice =
     mode === 'C'
       ? validateAdvice(
-          (await request<AdviceEnvelope>(path + '/advice')).claims.map(({ evidence_ids, ...claim }) => ({
-            ...claim,
-            evidenceIds: evidence_ids,
-          })),
+          (await request<AdviceEnvelope>(path + '/advice')).claims.map(
+            ({ evidence_ids, ...claim }) => ({
+              ...claim,
+              evidenceIds: evidence_ids,
+            }),
+          ),
         )
       : [];
   const assessment = session.findings && 'label' in session.findings ? session.findings : null;
