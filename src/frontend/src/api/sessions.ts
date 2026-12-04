@@ -59,15 +59,8 @@ type Session = {
 
 const workflow: Record<Mode, WorkflowMode> = { A: 'human', B: 'ai', C: 'combined' };
 
-<<<<<<< HEAD
 async function request<T>(path: string, body?: object, timeoutMs = 10000): Promise<T> {
   const signal = AbortSignal.timeout(timeoutMs);
-=======
-async function request<T>(path: string, body?: object): Promise<T> {
-  const signal = AbortSignal.timeout(
-    path.endsWith('/advice') || path.endsWith('/complete-ai') ? 330000 : 10000,
-  );
->>>>>>> parent of ebe9fe9 (Revert "Connect Case 1 sessions to configurable AI assessment")
   try {
     const response = await fetch(apiBaseUrl + path, {
       cache: 'no-store',

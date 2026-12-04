@@ -8,12 +8,8 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-<<<<<<< HEAD
 from app.ai.condition_b_eval import OLLAMA_MODELS, analyze_condition_b
 from app.ai.providers import case_advice
-=======
-from app.ai.router import complete_assessment, get_advice as generate_advice
->>>>>>> parent of ebe9fe9 (Revert "Connect Case 1 sessions to configurable AI assessment")
 from app.db.repositories import Sessions
 from app.domain.rules import InvalidTransition
 from app.domain.types import Action, Mode
@@ -128,7 +124,6 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
         session = get_session(session_id)
         if session["mode"] != Mode.AI.value or session["status"] != "active":
             raise HTTPException(409, "Only active AI-only sessions can complete automatically.")
-<<<<<<< HEAD
         with _condition_b_lock(session_id):
             session = get_session(session_id)
             if session["status"] == "finalised":
@@ -142,13 +137,5 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
             except ValueError as error:
                 raise HTTPException(502, f"Condition B returned an invalid report: {error}") from error
             return apply(session_id, Action.COMPLETE_AI, result.model_dump())
-=======
-        try:
-            result, metadata = complete_assessment(load_case())
-            payload = result.model_dump() | {"ai_metadata": metadata}
-            return apply(session_id, Action.COMPLETE_AI, payload)
-        except Exception as error:
-            raise HTTPException(502, f"AI assessment failed: {error}") from error
->>>>>>> parent of ebe9fe9 (Revert "Connect Case 1 sessions to configurable AI assessment")
 
     return router
