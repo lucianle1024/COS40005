@@ -8,7 +8,7 @@ describe('Condition B automated output', () => {
     const data = await loadDemoCase('case-01');
     data.conditionBReport = {
       model: 'mistral:7b',
-      promptVersion: 'condition-b-v2',
+      promptVersion: 'condition-b-v3',
       runDurationMs: 13292,
       summary: 'A synthetic connection attempt was recorded.',
       reportedIocs: [

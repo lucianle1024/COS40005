@@ -43,9 +43,11 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 With the virtual environment activated, the same command works in Bash. Leave the server running. Open the interactive Swagger API page at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
 
-The default CORS settings allow the frontend on port 5173. If you use another port, set `SOC_ALLOWED_ORIGINS` to a JSON list of allowed origins.
+The default CORS settings allow the frontend on ports 5173, 5174, and 5175. If you use another port, set `SOC_ALLOWED_ORIGINS` to a JSON list of allowed origins.
 
-## Try the Case 1 investigation
+Connected sessions support Cases 1, 2, and 3. `GET /sessions/cases/{case_id}` reads the matching evidence JSON when present; otherwise it extracts only the evidence member from that case's `case_0N_data.7z` using the local `7z` executable. The archive password defaults to `infected`; set `CASE_ARCHIVE_PASSWORD` to override it. Case 1 also retains the legacy `GET /sessions/case-01` route. A separate extracted JSON file is not required.
+
+## Case evidence and connected sessions
 
 In Swagger, expand **POST /investigate**, click **Try it out**, enter a JSON request, and click **Execute**. Session routes load `data/scenarios/case_01/case_01_evidence.json` from the repository root by default; set `CASE_PATH` to an available evidence file if it is elsewhere. The request body wraps evidence records in the case fields, for example:
 
@@ -60,9 +62,9 @@ In Swagger, expand **POST /investigate**, click **Try it out**, enter a JSON req
 }
 ```
 
-`POST /investigate` is a deterministic fixed-rule prototype, not the LLM Condition B baseline. The connected Case 1 session in Mode B runs the configured local Ollama model through `POST /sessions/{session_id}/complete-ai` and saves the structured report. The fixed-rule endpoint remains available for development checks.
+`POST /investigate` is a deterministic fixed-rule prototype, not the LLM Condition B baseline. Connected sessions support all three repository cases. Condition B runs the configured local Ollama model through `POST /sessions/{session_id}/complete-ai`; Condition C uses the configured advice provider. Case 3's researcher-only truth and experimental advice files are never loaded by these session routes.
 
-## Case 1 sessions and conditions
+## Session conditions
 
 - **Condition A:** human-only.
 - **Condition B:** AI-only.
@@ -70,11 +72,11 @@ In Swagger, expand **POST /investigate**, click **Try it out**, enter a JSON req
 
 The session API provides these behaviors:
 
-- `GET /sessions/case-01` serves case metadata and evidence records, excluding the evaluation answer key.
+- `GET /sessions/cases/{case_id}` serves case metadata and evidence records, excluding evaluation answer keys. Supported IDs are `case_01`, `case_02`, and `case_03`.
 - `POST /sessions` opens an attempt and records its start time. Repeating the same attempt key, case version, and mode resumes that attempt.
 - `GET /sessions/{id}` returns saved state. Draft and finalise routes save human findings. Finalisation requires reasoning and a case citation; subsequent writes return a conflict.
 - `POST /sessions/{id}/complete-ai` runs the configured local Ollama model for an active AI-only session and saves its structured Condition B report. `POST /investigate` remains a separate fixed-rule prototype.
-- In Condition C, `GET /sessions/{session_id}/advice` serves fixed-rule claims. This route is limited to Human + AI sessions. Individual review decisions are held in the React workspace.
+- In Condition C, `GET /sessions/{session_id}/advice` serves advice for that session's selected case. This route is limited to Human + AI sessions. Individual review decisions are held in the React workspace.
 
 This is a local development build. Participant access control and telemetry are outside this increment. Automated tests prove code-level support for the behaviors they exercise, but do not measure participant performance or establish research outcomes. Participant testing requires session records and telemetry so that participant actions and investigation outcomes can be analyzed using the evaluation metrics.
 
@@ -152,7 +154,7 @@ Model downloads use local disk space and hardware. The CLI can still select
 Gemini explicitly with `--model`; that sends data to Google's API and requires
 `GEMINI_API_KEY` or `GOOGLE_API_KEY`.
 
-The current prompt/schema is `condition-b-v2` and accepts `ip`, `domain`,
+The current prompt/schema is `condition-b-v3` and accepts `ip`, `domain`,
 `md5`, `sha1`, and `sha256` IOC types. A model selection is fixed server-side
 for Mode B to keep runs comparable; participants cannot choose a model.
 `run_duration_ms` measures from immediately before the provider request

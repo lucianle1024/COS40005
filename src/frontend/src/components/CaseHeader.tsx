@@ -39,6 +39,8 @@ export function CaseHeader({
       </div>
       {connected ? (
         <span>{{ human: 'Human only', ai: 'AI only', combined: 'Human + AI' }[mode]}</span>
+      ) : data.provenance === 'local-archive' ? (
+        <span className="badge badge-neutral">Human-only local review</span>
       ) : (
         <ModeSelector mode={mode} onChange={onModeChange} />
       )}
@@ -55,7 +57,7 @@ export function CaseHeader({
           Case brief
         </button>
         <button type="button" className="command-button" onClick={onAbout}>
-          {connected ? 'About this case' : 'About this demo'}
+          {connected || data.provenance === 'local-archive' ? 'About this case' : 'About this demo'}
         </button>
       </div>
     </header>

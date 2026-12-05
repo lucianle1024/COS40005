@@ -5,11 +5,17 @@ const baseUrl = process.env.SOC_TEST_FRONTEND ?? 'http://127.0.0.1:5173';
 const browser = await chromium.launch({
   executablePath: process.env.SOC_TEST_CHROME || undefined,
 });
+async function openConnectedSession(page, condition) {
+  await page.getByLabel('Evidence source').selectOption('connected');
+  await page.getByLabel('Condition').selectOption(condition);
+  await page.getByRole('button', { name: 'Open connected session' }).click();
+}
+
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 650 } });
   const first = await context.newPage();
   await first.goto(baseUrl);
-  await first.getByRole('link', { name: 'Human only', exact: true }).click();
+  await openConnectedSession(first, 'A');
   await first.getByText('350 records', { exact: true }).waitFor();
 
   const records = first.getByRole('region', { name: 'Evidence records' });
@@ -107,7 +113,7 @@ try {
   const combined = await context.newPage();
   await combined.goto(baseUrl);
   await combined.route('**/sessions/*/advice', (route) => route.abort());
-  await combined.getByRole('link', { name: 'Human + AI', exact: true }).click();
+  await openConnectedSession(combined, 'C');
   await combined.getByRole('heading', { name: 'Case unavailable' }).waitFor();
   await combined.unroute('**/sessions/*/advice');
   await combined.getByRole('button', { name: 'Try again' }).click();

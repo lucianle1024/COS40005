@@ -59,9 +59,10 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
           setNotice(null);
           return;
         }
-        const saved = loadDraft(result, 'combined');
+        const defaultMode = result.provenance === 'local-archive' ? 'human' : 'combined';
+        const saved = loadDraft(result, defaultMode);
         setData(result);
-        setDraft(saved.ok && saved.value ? saved.value : createDraft(result, 'combined'));
+        setDraft(saved.ok && saved.value ? saved.value : createDraft(result, defaultMode));
         setActiveId(result.evidence[0]?.id ?? '');
         setDirty(false);
         setSaveStatus(

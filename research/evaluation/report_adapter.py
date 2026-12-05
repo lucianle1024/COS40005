@@ -8,6 +8,8 @@ from metric_scoring import IOC_TYPES, canonical_ioc, evaluate_trial
 B_PROMPT_TYPES = {
     "condition-b-v1": {"ip", "domain", "md5", "sha256"},
     "condition-b-v2": {"ip", "domain", "md5", "sha1", "sha256"},
+    "condition-b-v3": {"ip", "domain", "md5", "sha1", "sha256"},
+
 }
 HUMAN_EVENTS = {"click", "search", "filter", "evidence_view", "report_edit",
                 "triage_marked", "pause", "resume", "ai_suggestion_shown", "submit"}

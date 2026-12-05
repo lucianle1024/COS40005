@@ -23,10 +23,20 @@ class Sessions:
             completed_at TEXT, findings TEXT
         )""")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(investigation_sessions)")}
-        if "ai_advice" not in columns:
-            db.execute("ALTER TABLE investigation_sessions ADD COLUMN ai_advice TEXT")
-        if "ai_metadata" not in columns:
-            db.execute("ALTER TABLE investigation_sessions ADD COLUMN ai_metadata TEXT")
+        for column in ("ai_advice", "ai_metadata"):
+            if column in columns:
+                continue
+            try:
+                db.execute(f"ALTER TABLE investigation_sessions ADD COLUMN {column} TEXT")
+            except sqlite3.OperationalError:
+                columns = {
+                    row["name"]
+                    for row in db.execute("PRAGMA table_info(investigation_sessions)")
+                }
+                if column not in columns:
+                    raise
+            else:
+                columns.add(column)
         return db
 
     def cache_advice(self, session_id: str, claims, metadata):
