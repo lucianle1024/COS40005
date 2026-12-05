@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event, Lock
@@ -265,3 +266,82 @@ def test_case_endpoint_loads_pretty_printed_json_array(tmp_path):
         "EventID": 4104,
         "SourceName": "PowerShell",
     }
+
+
+def test_case_endpoint_reads_archive_when_standalone_json_is_missing(tmp_path, monkeypatch):
+    evidence_path = tmp_path / "missing-evidence.json"
+    archive_path = tmp_path / "case_01_data.7z"
+    archive_path.touch()
+    monkeypatch.setattr(sessions_api, "CASE_PATH", evidence_path)
+    monkeypatch.setattr(sessions_api, "CASE_ARCHIVE_PATH", archive_path)
+    expected_records = [{"EventID": 4104, "SourceName": "PowerShell"}]
+    monkeypatch.setattr(
+        sessions_api.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args=args[0], returncode=0, stdout=json.dumps(expected_records).encode(), stderr=b""
+        ),
+    )
+
+    with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
+        response = client.get("/sessions/case-01")
+
+    assert response.status_code == 200
+    assert len(response.json()["evidence"]) == 1
+    assert json.loads(response.json()["evidence"][0]["text"]) == expected_records[0]
+
+
+@pytest.mark.parametrize(
+    ("case_id", "evidence_file", "payload", "expected_id"),
+    [
+        ("case_01", "case_01_evidence.json", [{"EventID": 1}], "EVENT-1"),
+        ("case_02", "case_02_evidence.json", [{"EventID": 3}], "EVENT-1"),
+        (
+            "case_03",
+            "case_03_evidence.json",
+            {"metadata": {}, "events": [{"EvidenceID": "E001", "EventID": 4648}]},
+            "E001",
+        ),
+    ],
+)
+def test_connected_case_routes_load_each_archive_and_validate_its_citations(
+    tmp_path, monkeypatch, case_id, evidence_file, payload, expected_id
+):
+    evidence_path = tmp_path / f"missing-{evidence_file}"
+    archive_path = tmp_path / f"{case_id}_data.7z"
+    archive_path.touch()
+    monkeypatch.setitem(
+        sessions_api.CASE_CATALOG,
+        case_id,
+        {
+            "title": f"Test {case_id}",
+            "evidence_path": evidence_path,
+            "archive_path": archive_path,
+            "evidence_file": evidence_file,
+        },
+    )
+    monkeypatch.setattr(
+        sessions_api.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args=args[0], returncode=0, stdout=json.dumps(payload).encode(), stderr=b""
+        ),
+    )
+
+    with TestClient(create_app(tmp_path / f"{case_id}.sqlite3")) as client:
+        case_response = client.get(f"/sessions/cases/{case_id}")
+        assert case_response.status_code == 200
+        assert case_response.json()["id"] == case_id
+        assert case_response.json()["evidence"][0]["id"] == expected_id
+
+        session = client.post("/sessions", json={
+            "case_id": case_id,
+            "case_version": "1.0",
+            "mode": "A",
+        }).json()
+        url = f"/sessions/{session['id']}"
+        valid = client.post(url + "/draft", json={"evidence_ids": [expected_id]})
+        invalid = client.post(url + "/draft", json={"evidence_ids": ["not-in-this-case"]})
+
+    assert valid.status_code == 200
+    assert invalid.status_code == 422

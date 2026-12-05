@@ -9,6 +9,7 @@ type CaseInput = {
   id: string;
   version: string;
   title: string;
+  category?: string;
   evidence: { id: string; text: string }[];
 };
 type Findings = {
@@ -123,9 +124,11 @@ function restoreDraft(data: InvestigationCase, session: Session): InvestigationD
   return draft;
 }
 
-export async function openCaseOne(mode: Mode) {
-  const input = await request<CaseInput>('/sessions/case-01');
-  const key = 'cos40005.case-one.attempt:' + input.version + ':' + mode;
+export async function openConnectedCase(caseId: string, mode: Mode) {
+  const casePath =
+    caseId === 'case_01' ? '/sessions/case-01' : '/sessions/cases/' + encodeURIComponent(caseId);
+  const input = await request<CaseInput>(casePath);
+  const key = 'cos40005.attempt:' + input.id + ':' + input.version + ':' + mode;
   let attemptKey = sessionStorage.getItem(key);
   if (!attemptKey) {
     attemptKey = crypto.randomUUID();
@@ -183,22 +186,32 @@ export async function openCaseOne(mode: Mode) {
     id: input.id,
     version: input.version,
     title: input.title,
-    category: 'Windows security events',
-    provenance: 'synthetic',
-    summary: 'Review the Windows records for signs of PowerShell activity and firewall changes.',
+    category: input.category ?? 'Windows security events',
+    provenance: 'repository',
+    summary: `Review the Windows security evidence for ${input.title}.`,
     evidence: input.evidence.map((record) => {
       const event = JSON.parse(record.text) as {
-        EventID: number;
+        EventID?: number | string;
+        EvidenceID?: string;
+        Category?: string;
         SourceName?: string;
+        Channel?: string;
         '@timestamp'?: string;
         TimeCreated?: string;
+        EventTime?: string;
       };
+      const rawTimestamp = event['@timestamp'] ?? event.TimeCreated ?? event.EventTime ?? '';
+      const parsedTimestamp = new Date(rawTimestamp);
+      const timestamp = Number.isFinite(parsedTimestamp.getTime())
+        ? `${parsedTimestamp.toISOString().slice(0, 19)}Z`
+        : '';
       return {
         id: record.id,
-        title: 'Windows Event ' + event.EventID,
-        kind: 'Endpoint',
-        timestamp: event['@timestamp'] ?? event.TimeCreated ?? '',
-        source: event.SourceName ?? 'Windows event log',
+        title: event.Category || 'Windows Event ' + (event.EventID ?? record.id),
+        kind: 'Endpoint' as const,
+        timestamp,
+        source:
+          [event.SourceName, event.Channel].filter(Boolean).join(' / ') || 'Windows event log',
         content: record.text,
         indicators: [],
       };
@@ -263,5 +276,7 @@ export async function openCaseOne(mode: Mode) {
     },
   };
 }
+
+export const openCaseOne = (mode: Mode) => openConnectedCase('case_01', mode);
 
 export type ConnectedCaseLoader = () => ReturnType<typeof openCaseOne>;

@@ -283,6 +283,44 @@ pre {
 .case-option p {
   margin-bottom: 14px;
 }
+.local-archive-form {
+  display: grid;
+  gap: 12px;
+  max-width: 440px;
+}
+.local-archive-form label {
+  display: grid;
+  gap: 5px;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+}
+.local-archive-form input {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+}
+.local-archive-form input[type='file'] {
+  padding: 5px;
+}
+.local-archive-form .primary-button {
+  justify-self: start;
+}
+.local-archive-note,
+.local-archive-error {
+  margin: 0 !important;
+  font-size: 12px;
+}
+.local-archive-note {
+  color: var(--muted);
+}
+.local-archive-error {
+  color: #b42318;
+}
 .case-navigation {
   flex: 0 0 auto;
   padding: 6px 16px;

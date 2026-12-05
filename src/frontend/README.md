@@ -14,12 +14,13 @@ Open localhost. If the backend is on another port, set `VITE_API_BASE_URL` befor
 
 ## Case selection
 
-- **Case 1** opens the connected Windows-event workbench. Human only allows investigation and findings. AI only runs the server-configured local Ollama model and displays its saved structured report; inference may take several minutes. Human + AI loads fixed-rule advice with links to matching Case 1 records. Review choices stay in the open workspace. Analyst findings save to SQLite.
+- **Connected sessions** support Cases 1, 2, and 3. Human-only findings save to the backend; AI-only runs the configured model; Human + AI loads advice for the selected case. Model inference may take several minutes and requires the backend's configured provider. Review choices stay in the open workspace.
+- **Local case archives** let you choose Case 1, 2, or 3 on the case selection page, then open the matching `case_0N_data.7z`. The default password is prefilled. The browser decrypts the archive in a Web Worker, extracts only that case's evidence JSON, and keeps evidence and drafts local; it does not send archive contents to FastAPI. This path is human-only and does not include server advice or AI output.
 - **Phishing demo** opens the four-record fixture and supports all three demo modes. Its draft storage is browser-local.
 
 ## Connected findings
 
-Opening Case 1 automatically starts the session. Refreshing the same tab resumes the attempt. On desktop, scroll the evidence list independently of the selected record, and use the pagination controls to reach more records.
+Opening a connected case automatically starts or resumes that case and condition's session. Refreshing the same tab resumes the attempt. On desktop, scroll the evidence list independently of the selected record, and use the pagination controls to reach more records.
 
 Save draft stores partial findings in SQLite. Finalise findings requires written reasoning and a case citation, then saves and locks the report. A request failure or conflict leaves unsaved edits in the editor. If another tab has finalised the session, copy any unsaved text before reloading to see the server's version.
 

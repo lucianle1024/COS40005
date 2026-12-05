@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openCaseOne } from './sessions';
+import { openCaseOne, openConnectedCase } from './sessions';
 
 const report = {
   scenario_id: 'case_01',
@@ -190,4 +190,82 @@ describe('connected Condition B session loading', () => {
     expect(result.draft.status).toBe('finalised');
     expect(result.data.conditionBReport?.summary).toBe('Synthetic model summary.');
   });
+});
+
+describe('connected sessions for other repository cases', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    vi.stubGlobal('crypto', { randomUUID: () => 'synthetic-attempt-key' });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    {
+      caseId: 'case_02',
+      title: 'Suspicious Active Directory Activity',
+      event: {
+        EventID: 4769,
+        Category: 'Kerberos service ticket requested',
+        SourceName: 'Microsoft-Windows-Security-Auditing',
+        '@timestamp': '2020-10-22 08:29:48.785000+00:00',
+      },
+      evidenceId: 'EVENT-1',
+    },
+    {
+      caseId: 'case_03',
+      title: 'Endpoint Configuration Activity Review',
+      event: {
+        EvidenceID: 'E001',
+        EventID: 4648,
+        SourceName: 'Microsoft-Windows-Security-Auditing',
+        EventTime: '2021-06-18T12:35:12.062Z',
+      },
+      evidenceId: 'E001',
+    },
+  ])(
+    'opens $caseId and loads its repository evidence',
+    async ({ caseId, title, event, evidenceId }) => {
+      const calls: string[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          calls.push(url);
+          if (url.endsWith(`/sessions/cases/${caseId}`)) {
+            return jsonResponse({
+              id: caseId,
+              version: '1.0',
+              title,
+              evidence: [{ id: evidenceId, text: JSON.stringify(event) }],
+            });
+          }
+          if (url.endsWith('/sessions')) {
+            return jsonResponse({
+              id: `session-${caseId}`,
+              mode: 'A',
+              status: 'active',
+              started_at: '2026-12-04T00:00:00Z',
+              completed_at: null,
+              findings: null,
+            });
+          }
+          throw new Error(`Unexpected request: ${url}`);
+        }),
+      );
+
+      const result = await openConnectedCase(caseId, 'A');
+
+      expect(calls[0]).toContain(`/sessions/cases/${caseId}`);
+      expect(result.data.provenance).toBe('repository');
+      expect(result.data.title).toBe(title);
+      expect(result.data.evidence[0]).toMatchObject({
+        id: evidenceId,
+        timestamp: caseId === 'case_03' ? '2021-06-18T12:35:12Z' : '2020-10-22T08:29:48Z',
+      });
+    },
+  );
 });
