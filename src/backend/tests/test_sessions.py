@@ -1,13 +1,40 @@
 import json
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from threading import Event, Lock
+from threading import Barrier, Event, Lock
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 import pytest
 
 import app.api.sessions as sessions_api
+from app.domain.types import Mode
 from app.main import create_app
+
+
+def test_concurrent_session_initialization_upgrades_legacy_schema(tmp_path):
+    database_path = tmp_path / "sessions.sqlite3"
+    with sqlite3.connect(database_path) as db:
+        db.execute("""CREATE TABLE investigation_sessions (
+            id TEXT PRIMARY KEY, case_id TEXT NOT NULL, case_version TEXT NOT NULL,
+            mode TEXT NOT NULL, status TEXT NOT NULL, started_at TEXT NOT NULL,
+            completed_at TEXT, findings TEXT
+        )""")
+
+    workers = 8
+    ready = Barrier(workers)
+
+    def open_session(index):
+        ready.wait(timeout=5)
+        store = sessions_api.Sessions(database_path)
+        return store.open(f"case_{index}", "1.0", Mode.HUMAN)
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        opened = list(executor.map(open_session, range(workers)))
+
+    assert len(opened) == workers
+    assert all(session["ai_advice"] is None for session in opened)
+    assert all(session["ai_metadata"] is None for session in opened)
 
 
 @pytest.fixture(autouse=True)
