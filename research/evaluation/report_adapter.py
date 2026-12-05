@@ -5,7 +5,12 @@ from pathlib import Path
 
 from metric_scoring import IOC_TYPES, canonical_ioc, evaluate_trial
 
-B_V1_TYPES = {"ip", "domain", "md5", "sha256"}
+B_PROMPT_TYPES = {
+    "condition-b-v1": {"ip", "domain", "md5", "sha256"},
+    "condition-b-v2": {"ip", "domain", "md5", "sha1", "sha256"},
+    "condition-b-v3": {"ip", "domain", "md5", "sha1", "sha256"},
+
+}
 HUMAN_EVENTS = {"click", "search", "filter", "evidence_view", "report_edit",
                 "triage_marked", "pause", "resume", "ai_suggestion_shown", "submit"}
 
@@ -63,9 +68,10 @@ def evaluate_report(report, *, scenario, truth_path, reference_sha256,
             raise ValueError("Report scenario/version mismatch")
         if events:
             raise ValueError("Condition B cannot have participant events")
-        if report.get("prompt_version") != "condition-b-v1":
+        prompt_version = report.get("prompt_version")
+        if not isinstance(prompt_version, str) or prompt_version not in B_PROMPT_TYPES:
             raise ValueError("Unreviewed Condition B prompt version")
-        allowed = B_V1_TYPES
+        allowed = B_PROMPT_TYPES[prompt_version]
         runtime = report.get("run_duration_ms")
         if type(runtime) is not int or runtime < 0:
             raise ValueError("Invalid AI runtime")

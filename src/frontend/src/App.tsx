@@ -14,22 +14,22 @@ import { Modal } from './components/Modal';
 import { Icon } from './components/Icons';
 import { BackendConnection } from './components/BackendConnection';
 
-import type { DatasetOption } from './components/DatasetSelector';
-
 export interface AppProps {
   loadCase?: CaseLoader;
   loadConnectedCase?: ConnectedCaseLoader;
+  connectedCaseId?: string;
+  initialMode?: 'A' | 'B' | 'C';
 }
 
-const DATASET_OPTIONS: DatasetOption[] = [
-  { id: 'case-01', label: 'Case 01 — Phishing & PowerShell', category: 'Sysmon/Zeek' },
-];
-
-export default function App({ loadCase, loadConnectedCase }: AppProps) {
-  const [selectedDatasetId, setSelectedDatasetId] = useState('case-01');
+export default function App({
+  loadCase,
+  loadConnectedCase,
+  connectedCaseId = 'case_01',
+  initialMode,
+}: AppProps) {
   const activeLoader = useCallback(
-    () => (loadCase ? loadCase() : loadDemoCase(selectedDatasetId)),
-    [loadCase, selectedDatasetId],
+    () => (loadCase ? loadCase() : loadDemoCase('case-01')),
+    [loadCase],
   );
   const {
     data,
@@ -38,6 +38,7 @@ export default function App({ loadCase, loadConnectedCase }: AppProps) {
     startedAt,
     loading,
     loadFailed,
+    loadError,
     activeId,
     dirty,
     saveStatus,
@@ -86,9 +87,6 @@ export default function App({ loadCase, loadConnectedCase }: AppProps) {
             onModeChange={requestMode}
             onBrief={() => setBrief(true)}
             onAbout={() => setAbout(true)}
-            datasets={DATASET_OPTIONS}
-            selectedDatasetId={selectedDatasetId}
-            onDatasetChange={setSelectedDatasetId}
           />
         ) : (
           <div className="loading-brand">
@@ -107,7 +105,11 @@ export default function App({ loadCase, loadConnectedCase }: AppProps) {
             <Icon name="record" size={28} />
             <h1>Opening the workspace</h1>
             <p role="status">
-              {connected ? 'Opening Case 1 session…' : 'Loading synthetic case records...'}
+              {connected && initialMode === 'B'
+                ? 'Running the configured local AI model. Analysis may take several minutes...'
+                : connected
+                  ? `Opening ${connectedCaseId.replace('_', ' ')} session…`
+                  : 'Loading synthetic case records...'}
             </p>
           </div>
         ) : loadFailed ? (
@@ -115,7 +117,7 @@ export default function App({ loadCase, loadConnectedCase }: AppProps) {
             <h1>Case unavailable</h1>
             <p role="alert">
               {connected
-                ? 'Could not open Case 1. Check that the session API is running, then try again.'
+                ? `Could not open ${connectedCaseId.replace('_', ' ')}. ${loadError || 'Check the backend connection and try again.'}`
                 : 'Could not load the demonstration case. No substitute data has been shown.'}
             </p>
             <button type="button" className="primary-button" onClick={retry}>
@@ -127,7 +129,11 @@ export default function App({ loadCase, loadConnectedCase }: AppProps) {
             <div className="workspace-toolbar">
               <div>
                 <span className="badge badge-neutral">
-                  {connected ? 'Case 1 session' : 'Frontend demo'}
+                  {connected
+                    ? `${data.id.replace('_', ' ')} session`
+                    : data.provenance === 'local-archive'
+                      ? 'Local Case 1 archive'
+                      : 'Frontend demo'}
                 </span>
                 {startedAt && (
                   <span>
@@ -136,7 +142,7 @@ export default function App({ loadCase, loadConnectedCase }: AppProps) {
                   </span>
                 )}
               </div>
-              {!connected && <BackendConnection />}
+              {!connected && data.provenance !== 'local-archive' && <BackendConnection />}
               {draft.mode === 'ai' && (
                 <span className="save-status" role="status">
                   {connected ? 'Finalised on server' : 'Read-only demo output'}
@@ -246,28 +252,48 @@ export default function App({ loadCase, loadConnectedCase }: AppProps) {
               <dd>
                 {connected
                   ? 'Case 1 Windows event records'
-                  : 'Synthetic records for the frontend demonstration'}
+                  : data.provenance === 'local-archive'
+                    ? `${data.evidence.length} Windows events from a local encrypted archive`
+                    : 'Synthetic records for the frontend demonstration'}
               </dd>
             </div>
           </dl>
           <p className="brief-note">
             {connected
               ? 'Inspect the original records and explain what the evidence supports. Drafts and final reports are saved to the session API in SQLite.'
-              : 'Inspect the original records and explain what the evidence supports. Advice is fixed demonstration text. Demo drafts stay in this browser.'}
+              : data.provenance === 'local-archive'
+                ? 'The archive and extracted events stay in this browser. Findings are saved only in browser storage; this local view has no server advice or AI report.'
+                : 'Inspect the original records and explain what the evidence supports. Advice is fixed demonstration text. Demo drafts stay in this browser.'}
           </p>
         </Modal>
       )}
       <Modal
         open={about}
         onOpenChange={setAbout}
-        title={connected ? 'About this case' : 'About this frontend demo'}
+        title={
+          connected || data?.provenance === 'local-archive'
+            ? 'About this case'
+            : 'About this frontend demo'
+        }
         description="A COS40005 interface increment for team review."
       >
         {connected ? (
           <p>
-            Case 1 uses server-backed sessions and findings. Mode B runs a fixed-rule assessment.
-            Mode C shows fixed-rule advice. Reviews are kept while this workspace is open.
+            Case 1 uses server-backed sessions and findings. Mode B runs a local Ollama model and
+            saves its structured report. Mode C shows fixed-rule advice. Reviews are kept while this
+            workspace is open.
           </p>
+        ) : data?.provenance === 'local-archive' ? (
+          <div className="about-copy">
+            <p>
+              Case 1 evidence is decrypted and processed in this browser. The archive and extracted
+              events are not sent to the backend.
+            </p>
+            <p>
+              Draft findings are stored in this browser. This local view does not include server
+              advice, an AI report, or connected session persistence.
+            </p>
+          </div>
         ) : (
           <div className="about-copy">
             <p>

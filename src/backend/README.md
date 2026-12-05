@@ -1,11 +1,10 @@
 # COS40005 FastAPI backend
 
 
-Directory plan agreed by the team, as reported by Tin on 3 November 2026.
-This is a starter scaffold. `GET /health` and the prototype `POST /investigate`
-route are implemented; the latter uses a deterministic fixed-rule labeler.
-Other workflow modules remain planned. SQL migrations, prompt templates and
-workflow tests will be added with their reviewed implementations.
+The backend includes a deterministic fixed-rule `POST /investigate` prototype,
+Case 1 session routes for Conditions A/B/C, and a local Ollama-backed model
+runner for Condition B. Research scoring and participant study contracts
+remain under review.
 
 
 ## Python environment
@@ -44,11 +43,13 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 With the virtual environment activated, the same command works in Bash. Leave the server running. Open the interactive Swagger API page at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
 
-The default CORS settings allow the frontend on port 5173. If you use another port, set `SOC_ALLOWED_ORIGINS` to a JSON list of allowed origins.
+The default CORS settings allow the frontend on ports 5173, 5174, and 5175. If you use another port, set `SOC_ALLOWED_ORIGINS` to a JSON list of allowed origins.
 
-## Try the Case 1 investigation
+Connected sessions support Cases 1, 2, and 3. `GET /sessions/cases/{case_id}` reads the matching evidence JSON when present; otherwise it extracts only the evidence member from that case's `case_0N_data.7z` using the local `7z` executable. The archive password defaults to `infected`; set `CASE_ARCHIVE_PASSWORD` to override it. Case 1 also retains the legacy `GET /sessions/case-01` route. A separate extracted JSON file is not required.
 
-In Swagger, expand **POST /investigate**, click **Try it out**, enter a JSON request, and click **Execute**. The real evidence file is `data/scenarios/case_01/case_01_evidence.json` at the repository root. The request body wraps evidence records in the case fields, for example:
+## Case evidence and connected sessions
+
+In Swagger, expand **POST /investigate**, click **Try it out**, enter a JSON request, and click **Execute**. Session routes load `data/scenarios/case_01/case_01_evidence.json` from the repository root by default; set `CASE_PATH` to an available evidence file if it is elsewhere. The request body wraps evidence records in the case fields, for example:
 
 ```json
 {
@@ -61,9 +62,9 @@ In Swagger, expand **POST /investigate**, click **Try it out**, enter a JSON req
 }
 ```
 
-The labeled Case 1 test command below loads the full evidence file, posts it to `/investigate`, and prints the response. A successful response has HTTP `200`, `case_id` `case_01`, label `suspicious`, and prototype `fixed-rule-v2`. This AI-only investigation corresponds to **Condition B**. Its rationale lists the rule checks that passed and their supporting evidence IDs. The confidence field is an uncalibrated rule score.
+`POST /investigate` is a deterministic fixed-rule prototype, not the LLM Condition B baseline. Connected sessions support all three repository cases. Condition B runs the configured local Ollama model through `POST /sessions/{session_id}/complete-ai`; Condition C uses the configured advice provider. Case 3's researcher-only truth and experimental advice files are never loaded by these session routes.
 
-## Case 1 sessions and conditions
+## Session conditions
 
 - **Condition A:** human-only.
 - **Condition B:** AI-only.
@@ -71,15 +72,15 @@ The labeled Case 1 test command below loads the full evidence file, posts it to 
 
 The session API provides these behaviors:
 
-- `GET /sessions/case-01` serves case metadata and evidence records, excluding the evaluation answer key.
+- `GET /sessions/cases/{case_id}` serves case metadata and evidence records, excluding evaluation answer keys. Supported IDs are `case_01`, `case_02`, and `case_03`.
 - `POST /sessions` opens an attempt and records its start time. Repeating the same attempt key, case version, and mode resumes that attempt.
 - `GET /sessions/{id}` returns saved state. Draft and finalise routes save human findings. Finalisation requires reasoning and a case citation; subsequent writes return a conflict.
-- `POST /sessions/{id}/complete-ai` saves the AI-only assessment. `POST /investigate` runs the same fixed-rule assessment on supplied evidence.
-- In Condition C, `GET /sessions/{session_id}/advice` serves fixed-rule claims. This route is limited to Human + AI sessions. Individual review decisions are held in the React workspace.
+- `POST /sessions/{id}/complete-ai` runs the configured local Ollama model for an active AI-only session and saves its structured Condition B report. `POST /investigate` remains a separate fixed-rule prototype.
+- In Condition C, `GET /sessions/{session_id}/advice` serves advice for that session's selected case. This route is limited to Human + AI sessions. Individual review decisions are held in the React workspace.
 
 This is a local development build. Participant access control and telemetry are outside this increment. Automated tests prove code-level support for the behaviors they exercise, but do not measure participant performance or establish research outcomes. Participant testing requires session records and telemetry so that participant actions and investigation outcomes can be analyzed using the evaluation metrics.
 
-`SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
+`SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. `SOC_CONDITION_B_MODEL` selects the local Ollama model for Mode B and defaults to `mistral:7b`. Supported values are `qwen2.5:3b`, `llama3.2:3b`, `mistral:7b`, and `deepseek-r1:7b`; the backend rejects hosted model IDs for this route. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
 
 ## Run backend tests
 
@@ -105,15 +106,15 @@ The image includes `app/` and `tests/`; its default command runs the full test
 suite.
 
 
-The tests cover liveness, OpenAPI registration, and offline Condition B output
-validation with a stubbed model response. They do not check database
-connectivity, live AI calls or frontend integration. Dependencies are declared
-as compatible ranges; lock resolved versions once the team has verified
-installation.
+The tests cover liveness, OpenAPI registration, offline Condition B output
+validation with a stubbed model response, and session persistence of the
+structured report. They do not prove analytical accuracy. Dependencies are
+declared as compatible ranges; lock resolved versions once the team has
+verified installation.
 
-The separate AI-only Condition B runner is optional and is not used by the
-`/investigate` endpoint. To install its provider dependency, include the
-`evaluation` extra:
+The standalone Condition B CLI uses the same analysis module as the session
+API. It is optional and is not used by the fixed-rule `/investigate` endpoint.
+To install the CLI's provider dependencies, include the `evaluation` extra:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e ".[dev,evaluation]"
@@ -140,31 +141,29 @@ contains Gemini `gemini-3.5-flash-lite` and four local Ollama models:
 `qwen2.5:3b`, `llama3.2:3b`, `mistral:7b`, and `deepseek-r1:7b`.
 
 Install and start [Ollama](https://ollama.com/download), then download the
-local models you plan to use:
+selected local model. For the default:
 
 ```powershell
-ollama pull qwen2.5:3b
-ollama pull llama3.2:3b
 ollama pull mistral:7b
-ollama pull deepseek-r1:7b
 ```
 
 Ollama's local API defaults to `http://127.0.0.1:11434`; set `OLLAMA_HOST` if
-using another address. Local Ollama requests do not need a Gemini key and send
-the scenario to the local Ollama service. Model downloads require disk space
-and local hardware resources. Gemini requests require `GEMINI_API_KEY` or
-`GOOGLE_API_KEY` and send the scenario to Google's API. For one-off runs,
-`--model <model-id>` selects a model. Otherwise the runner uses `GEMINI_MODEL`,
-then its Gemini default. Gemini access, quotas, and pricing depend on the
-provider account; a model choice does not guarantee availability or zero cost.
-Do not use the runner for study results until the case, scoring, and measurement
-contracts have been approved. `run_duration_ms` measures from immediately
-before the provider request through structured-response and evidence-reference
-validation; it excludes process startup, input loading, and client
-construction. The team must approve this measurement boundary before comparing
-it with human trial timings.
+using another address. Mode B sends scenarios only to the configured local
+Ollama service and does not require a Gemini key or make a hosted API call.
+Model downloads use local disk space and hardware. The CLI can still select
+Gemini explicitly with `--model`; that sends data to Google's API and requires
+`GEMINI_API_KEY` or `GOOGLE_API_KEY`.
 
-The frontend does not send these events yet. This remains **storage-only**. SCRUM-102 has been merged; API and UI integration are still pending. The existing Condition B result remains in `investigation_sessions.findings`. Do not use these draft timestamps as final study outcomes.
+The current prompt/schema is `condition-b-v3` and accepts `ip`, `domain`,
+`md5`, `sha1`, and `sha256` IOC types. A model selection is fixed server-side
+for Mode B to keep runs comparable; participants cannot choose a model.
+`run_duration_ms` measures from immediately before the provider request
+through structured-response and evidence-reference validation; it excludes
+process startup, input loading, and client construction. The team must approve
+the case, scoring, prompt, and timing contracts before using outputs as study
+results.
+
+The frontend does not send the draft telemetry events yet. Telemetry capture remains **storage-only**; SCRUM-102 API/UI integration is pending. The structured Condition B result is stored in `investigation_sessions.findings`. Do not use draft telemetry timestamps as final study outcomes.
 
 To run the focused telemetry storage and contract tests:
 
@@ -173,13 +172,13 @@ To run the focused telemetry storage and contract tests:
 ```
 
 - app/main.py: construct FastAPI and register implemented routes.
-- app/config.py: environment settings and allowed frontend origins.
-- app/api/: HTTP endpoints; health.py and investigations.py currently serve routes.
-- app/schemas/: future Pydantic request/response definitions.
-- app/domain/: future investigation rules independent of HTTP and SQL.
+- app/config.py: environment settings, model selection, and allowed frontend origins.
+- app/api/: health, fixed-rule investigations, and session lifecycle endpoints.
+- app/schemas/: validated scenario, session, event, report, and AI contracts.
+- app/domain/: session lifecycle transitions and investigation rules.
 - app/services/: future workflow coordination.
-- app/ai/: fixed-rule prototype and separate Condition B AI-only runner.
-- app/db/: future SQLite access and Nhat's reviewed migrations.
+- app/ai/: fixed-rule prototype and Condition B model analysis shared by the API and CLI.
+- app/db/: SQLite repositories and telemetry storage.
 - tests/: backend behaviour and API checks.
 
 ```powershell

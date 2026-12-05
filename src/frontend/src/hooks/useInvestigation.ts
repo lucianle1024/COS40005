@@ -22,6 +22,7 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
   const [draft, setDraft] = useState<InvestigationDraft | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [activeId, setActiveId] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -35,6 +36,7 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
     let cancelled = false;
     setLoading(true);
     setLoadFailed(false);
+    setLoadError('');
     const load = loadConnectedCase
       ? loadConnectedCase().then((session) => ({ result: session.data, session }))
       : loadCase().then((result) => ({ result, session: null }));
@@ -57,9 +59,10 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
           setNotice(null);
           return;
         }
-        const saved = loadDraft(result, 'combined');
+        const defaultMode = result.provenance === 'local-archive' ? 'human' : 'combined';
+        const saved = loadDraft(result, defaultMode);
         setData(result);
-        setDraft(saved.ok && saved.value ? saved.value : createDraft(result, 'combined'));
+        setDraft(saved.ok && saved.value ? saved.value : createDraft(result, defaultMode));
         setActiveId(result.evidence[0]?.id ?? '');
         setDirty(false);
         setSaveStatus(
@@ -71,8 +74,11 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
         );
         setNotice(saved.ok ? null : { kind: 'error', text: saved.error });
       })
-      .catch(() => {
-        if (!cancelled) setLoadFailed(true);
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setLoadFailed(true);
+          setLoadError(error instanceof Error ? error.message : 'Unexpected error opening case.');
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -224,6 +230,7 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
     startedAt: connected?.startedAt,
     loading,
     loadFailed,
+    loadError,
     activeId,
     dirty,
     saveStatus,

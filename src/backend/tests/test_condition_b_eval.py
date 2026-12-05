@@ -87,7 +87,7 @@ class ConditionBEvaluationTests(unittest.TestCase):
         self.assertEqual(result.scenario_version, "0.1")
         self.assertEqual(result.condition, "B")
         self.assertEqual(result.model, "test-model")
-        self.assertEqual(result.prompt_version, "condition-b-v1")
+        self.assertEqual(result.prompt_version, "condition-b-v3")
         self.assertGreaterEqual(result.run_duration_ms, 0)
         self.assertEqual(
             result.reported_iocs[0].model_dump(),
@@ -219,6 +219,78 @@ class ConditionBEvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown evidence IDs"):
             analyze_condition_b(self.scenario, client=client)
 
+    def test_normalizes_case_one_ordinal_citations_to_canonical_ids(self):
+        scenario = ScenarioInput.model_validate(
+            {
+                "id": "case-demo",
+                "version": "0.1",
+                "title": "Synthetic events",
+                "evidence": [
+                    {"id": "EVENT-1", "type": "log", "text": "First event"},
+                    {"id": "EVENT-2", "type": "log", "text": "Second event"},
+                ],
+            }
+        )
+        analysis_data = self.analysis.model_dump()
+        analysis_data["reported_iocs"][0]["evidence_ids"] = ["1"]
+        analysis_data["timeline"][0]["evidence_ids"] = ["2"]
+        analysis = ConditionBModelAnalysis.model_validate(analysis_data)
+        client = SimpleNamespace(
+            models=StubModels(SimpleNamespace(parsed=analysis, text=None))
+        )
+
+        result = analyze_condition_b(scenario, client=client)
+
+        self.assertEqual(result.reported_iocs[0].evidence_ids, ["EVENT-1"])
+        self.assertEqual(result.timeline[0].evidence_ids, ["EVENT-2"])
+
+    def test_does_not_normalize_nonmatching_numeric_evidence_references(self):
+        scenario = ScenarioInput.model_validate(
+            {
+                "id": "case-demo",
+                "version": "0.1",
+                "title": "Synthetic events",
+                "evidence": [
+                    {"id": "EVENT-1", "type": "log", "text": "First event"},
+                    {"id": "CUSTOM-2", "type": "log", "text": "Second event"},
+                ],
+            }
+        )
+        analysis_data = self.analysis.model_dump()
+        analysis_data["reported_iocs"][0]["evidence_ids"] = ["2"]
+        client = SimpleNamespace(
+            models=StubModels(
+                SimpleNamespace(
+                    parsed=ConditionBModelAnalysis.model_validate(analysis_data),
+                    text=None,
+                )
+            )
+        )
+
+        with self.assertRaisesRegex(ValueError, "unknown evidence IDs: 2"):
+            analyze_condition_b(scenario, client=client)
+
+
+    def test_accepts_sha1_ioc_in_version_two_contract(self):
+        analysis_data = self.analysis.model_dump()
+        analysis_data["reported_iocs"].append(
+            {
+                "type": "sha1",
+                "value": "a" * 40,
+                "evidence_ids": ["E01"],
+                "confidence": "Medium",
+            }
+        )
+        analysis = ConditionBModelAnalysis.model_validate(analysis_data)
+        client = SimpleNamespace(
+            models=StubModels(SimpleNamespace(parsed=analysis, text=None))
+        )
+
+        result = analyze_condition_b(self.scenario, client=client)
+
+        self.assertEqual(result.prompt_version, "condition-b-v3")
+        self.assertEqual(result.reported_iocs[-1].type, "sha1")
+
     def test_rejects_ioc_types_outside_the_scoring_contract(self):
         with self.assertRaises(ValidationError):
             ConditionBModelAnalysis(
@@ -265,7 +337,7 @@ class ConditionBEvaluationTests(unittest.TestCase):
             scenario_id=self.scenario.id,
             scenario_version=self.scenario.version,
             model="test-model",
-            prompt_version="condition-b-v1",
+            prompt_version="condition-b-v3",
             run_duration_ms=12,
         )
         with tempfile.TemporaryDirectory() as directory:

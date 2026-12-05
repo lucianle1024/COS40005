@@ -1,9 +1,41 @@
 import json
+import subprocess
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event, Lock
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 import pytest
 
+import app.api.sessions as sessions_api
+from app.domain.types import Mode
 from app.main import create_app
+
+
+def test_concurrent_session_initialization_upgrades_legacy_schema(tmp_path):
+    database_path = tmp_path / "sessions.sqlite3"
+    with sqlite3.connect(database_path) as db:
+        db.execute("""CREATE TABLE investigation_sessions (
+            id TEXT PRIMARY KEY, case_id TEXT NOT NULL, case_version TEXT NOT NULL,
+            mode TEXT NOT NULL, status TEXT NOT NULL, started_at TEXT NOT NULL,
+            completed_at TEXT, findings TEXT
+        )""")
+
+    workers = 8
+    ready = Barrier(workers)
+
+    def open_session(index):
+        ready.wait(timeout=5)
+        store = sessions_api.Sessions(database_path)
+        return store.open(f"case_{index}", "1.0", Mode.HUMAN)
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        opened = list(executor.map(open_session, range(workers)))
+
+    assert len(opened) == workers
+    assert all(session["ai_advice"] is None for session in opened)
+    assert all(session["ai_metadata"] is None for session in opened)
 
 
 @pytest.fixture(autouse=True)
@@ -47,7 +79,33 @@ def test_human_session_lifecycle(tmp_path, mode):
         assert reopened.get(url).json() == final.json()
 
 
-def test_ai_only_uses_automated_result(tmp_path):
+def test_ai_only_saves_condition_b_model_report(tmp_path, monkeypatch):
+    report = {
+        "scenario_id": "case_01",
+        "scenario_version": "1.0",
+        "condition": "B",
+        "model": "mistral:7b",
+        "prompt_version": "condition-b-v3",
+        "run_duration_ms": 1234,
+        "summary": "Synthetic report summary.",
+        "reported_iocs": [
+            {
+                "type": "sha1",
+                "value": "a" * 40,
+                "evidence_ids": ["EVENT-1"],
+                "confidence": "Low",
+            }
+        ],
+        "timeline": [],
+        "recommended_actions": [],
+    }
+
+    def analyze(scenario, *, model):
+        assert scenario.id == "case_01"
+        assert model == "mistral:7b"
+        return SimpleNamespace(model_dump=lambda: report)
+
+    monkeypatch.setattr("app.api.sessions.analyze_condition_b", analyze)
     with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
         assert client.post("/sessions", json={
             "case_id": "case_01", "case_version": "unknown", "mode": "B",
@@ -62,9 +120,95 @@ def test_ai_only_uses_automated_result(tmp_path):
         }).status_code == 409
         result = client.post(url + "/complete-ai")
         assert result.status_code == 200
-        assert result.json()["findings"]["prototype"] == "fixed-rule-v2"
+        assert result.json()["findings"] == report
         assert result.json()["status"] == "finalised"
-        assert client.post(url + "/complete-ai").status_code == 409
+        repeated = client.post(url + "/complete-ai")
+        assert repeated.status_code == 200
+        assert repeated.json() == result.json()
+
+
+def test_ai_only_reports_local_model_unavailable(tmp_path, monkeypatch):
+    def analyze(scenario, *, model):
+        raise RuntimeError("Cannot connect to Ollama")
+
+    monkeypatch.setattr("app.api.sessions.analyze_condition_b", analyze)
+    with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
+        session = client.post("/sessions", json={
+            "case_id": "case_01", "case_version": "1.0", "mode": "B",
+        }).json()
+
+        response = client.post(f"/sessions/{session['id']}/complete-ai")
+
+        assert response.status_code == 503
+        assert "Ollama" in response.json()["detail"]
+
+
+def test_concurrent_ai_completion_runs_the_model_once(tmp_path, monkeypatch):
+    report = {
+        "scenario_id": "case_01",
+        "scenario_version": "1.0",
+        "condition": "B",
+        "model": "mistral:7b",
+        "prompt_version": "condition-b-v3",
+        "run_duration_ms": 1234,
+        "summary": "Synthetic report summary.",
+        "reported_iocs": [],
+        "timeline": [],
+        "recommended_actions": [],
+    }
+    model_started = Event()
+    second_request_waiting = Event()
+    release_model = Event()
+    call_lock = Lock()
+    request_lock = Lock()
+    calls = 0
+    lock_requests = 0
+
+    def analyze(scenario, *, model):
+        nonlocal calls
+        with call_lock:
+            calls += 1
+        model_started.set()
+        assert release_model.wait(5)
+        return SimpleNamespace(model_dump=lambda: report)
+
+    monkeypatch.setattr("app.api.sessions.analyze_condition_b", analyze)
+    original_condition_b_lock = sessions_api._condition_b_lock
+
+    def tracked_condition_b_lock(session_id):
+        nonlocal lock_requests
+        lock = original_condition_b_lock(session_id)
+        with request_lock:
+            lock_requests += 1
+            if lock_requests == 2:
+                second_request_waiting.set()
+        return lock
+
+    monkeypatch.setattr(sessions_api, "_condition_b_lock", tracked_condition_b_lock)
+    with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
+        session = client.post("/sessions", json={
+            "case_id": "case_01", "case_version": "1.0", "mode": "B",
+        }).json()
+        url = f"/sessions/{session['id']}/complete-ai"
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(client.post, url)
+            assert model_started.wait(5)
+            second = executor.submit(client.post, url)
+            assert second_request_waiting.wait(5)
+            release_model.set()
+            responses = [first.result(timeout=10), second.result(timeout=10)]
+
+    assert calls == 1
+    assert [response.status_code for response in responses] == [200, 200]
+    assert responses[0].json()["findings"] == report
+    assert responses[1].json()["findings"] == report
+
+
+def test_condition_b_rejects_hosted_model_configuration(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOC_CONDITION_B_MODEL", "gemini-3.5-flash-lite")
+
+    with pytest.raises(ValueError, match="local Ollama models"):
+        create_app(tmp_path / "sessions.sqlite3")
 
 
 def test_advice_is_scoped_to_the_combined_session_and_its_case_records(tmp_path):
@@ -105,3 +249,99 @@ def test_reopening_same_attempt_keeps_start_time(tmp_path):
         second = client.post("/sessions", json=request)
         assert first.status_code == second.status_code == 201
         assert first.json() == second.json()
+
+
+def test_case_endpoint_loads_pretty_printed_json_array(tmp_path):
+    sessions_api.CASE_PATH.write_text(
+        json.dumps([{"EventID": 4104, "SourceName": "PowerShell"}], indent=2),
+        encoding="utf-8",
+    )
+    with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
+        response = client.get("/sessions/case-01")
+
+    assert response.status_code == 200
+    evidence = response.json()["evidence"]
+    assert len(evidence) == 1
+    assert json.loads(evidence[0]["text"]) == {
+        "EventID": 4104,
+        "SourceName": "PowerShell",
+    }
+
+
+def test_case_endpoint_reads_archive_when_standalone_json_is_missing(tmp_path, monkeypatch):
+    evidence_path = tmp_path / "missing-evidence.json"
+    archive_path = tmp_path / "case_01_data.7z"
+    archive_path.touch()
+    monkeypatch.setattr(sessions_api, "CASE_PATH", evidence_path)
+    monkeypatch.setattr(sessions_api, "CASE_ARCHIVE_PATH", archive_path)
+    expected_records = [{"EventID": 4104, "SourceName": "PowerShell"}]
+    monkeypatch.setattr(
+        sessions_api.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args=args[0], returncode=0, stdout=json.dumps(expected_records).encode(), stderr=b""
+        ),
+    )
+
+    with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
+        response = client.get("/sessions/case-01")
+
+    assert response.status_code == 200
+    assert len(response.json()["evidence"]) == 1
+    assert json.loads(response.json()["evidence"][0]["text"]) == expected_records[0]
+
+
+@pytest.mark.parametrize(
+    ("case_id", "evidence_file", "payload", "expected_id"),
+    [
+        ("case_01", "case_01_evidence.json", [{"EventID": 1}], "EVENT-1"),
+        ("case_02", "case_02_evidence.json", [{"EventID": 3}], "EVENT-1"),
+        (
+            "case_03",
+            "case_03_evidence.json",
+            {"metadata": {}, "events": [{"EvidenceID": "E001", "EventID": 4648}]},
+            "E001",
+        ),
+    ],
+)
+def test_connected_case_routes_load_each_archive_and_validate_its_citations(
+    tmp_path, monkeypatch, case_id, evidence_file, payload, expected_id
+):
+    evidence_path = tmp_path / f"missing-{evidence_file}"
+    archive_path = tmp_path / f"{case_id}_data.7z"
+    archive_path.touch()
+    monkeypatch.setitem(
+        sessions_api.CASE_CATALOG,
+        case_id,
+        {
+            "title": f"Test {case_id}",
+            "evidence_path": evidence_path,
+            "archive_path": archive_path,
+            "evidence_file": evidence_file,
+        },
+    )
+    monkeypatch.setattr(
+        sessions_api.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args=args[0], returncode=0, stdout=json.dumps(payload).encode(), stderr=b""
+        ),
+    )
+
+    with TestClient(create_app(tmp_path / f"{case_id}.sqlite3")) as client:
+        case_response = client.get(f"/sessions/cases/{case_id}")
+        assert case_response.status_code == 200
+        assert case_response.json()["id"] == case_id
+        assert case_response.json()["evidence"][0]["id"] == expected_id
+
+        session = client.post("/sessions", json={
+            "case_id": case_id,
+            "case_version": "1.0",
+            "mode": "A",
+        }).json()
+        url = f"/sessions/{session['id']}"
+        valid = client.post(url + "/draft", json={"evidence_ids": [expected_id]})
+        invalid = client.post(url + "/draft", json={"evidence_ids": ["not-in-this-case"]})
+
+    assert valid.status_code == 200
+    assert invalid.status_code == 422

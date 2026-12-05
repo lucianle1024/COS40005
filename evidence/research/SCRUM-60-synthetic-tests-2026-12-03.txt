@@ -1,0 +1,44 @@
+SCRUM-60 | AI-assisted isolated verification | 2026-12-03
+Source: draft statistical_analysis.py and test_statistical_analysis.py, independent of project runtime.
+Python 3.13.5
+SciPy 1.17.0
+Command: python -m unittest discover -s research/evaluation -p test_statistical_analysis.py -v
+test_all_missing_not_zero (test_statistical_analysis.StatisticsTests.test_all_missing_not_zero) ... ok
+test_b_human_timing_rejected (test_statistical_analysis.StatisticsTests.test_b_human_timing_rejected) ... ok
+test_bad_scores_rejected (test_statistical_analysis.StatisticsTests.test_bad_scores_rejected) ... ok
+test_case_version_and_hash_separate (test_statistical_analysis.StatisticsTests.test_case_version_and_hash_separate) ... ok
+test_cli_csv (test_statistical_analysis.StatisticsTests.test_cli_csv) ... ok
+test_duplicate_rejected (test_statistical_analysis.StatisticsTests.test_duplicate_rejected) ... ok
+test_mean_median_sd_and_missing (test_statistical_analysis.StatisticsTests.test_mean_median_sd_and_missing) ... ok
+test_model_separate_and_runtime_not_human_time (test_statistical_analysis.StatisticsTests.test_model_separate_and_runtime_not_human_time) ... ok
+test_non_synthetic_rejected (test_statistical_analysis.StatisticsTests.test_non_synthetic_rejected) ... ok
+test_paired_anova_known_f (test_statistical_analysis.StatisticsTests.test_paired_anova_known_f) ... ok
+test_paired_insufficient_or_zero_variance (test_statistical_analysis.StatisticsTests.test_paired_insufficient_or_zero_variance) ... ok
+test_paired_mixed_model_setup_rejected (test_statistical_analysis.StatisticsTests.test_paired_mixed_model_setup_rejected) ... ok
+test_paired_mixed_reference_rejected (test_statistical_analysis.StatisticsTests.test_paired_mixed_reference_rejected) ... ok
+test_paired_repeated_participant_rejected (test_statistical_analysis.StatisticsTests.test_paired_repeated_participant_rejected) ... ok
+test_paired_requires_explicit_design (test_statistical_analysis.StatisticsTests.test_paired_requires_explicit_design) ... ok
+test_read_only_database_coverage (test_statistical_analysis.StatisticsTests.test_read_only_database_coverage) ... ok
+test_single_value_sd_missing (test_statistical_analysis.StatisticsTests.test_single_value_sd_missing) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 1.195s
+
+OK
+
+CLI example (isolated environment, synthetic values only):
+python research/evaluation/statistical_analysis.py --scores research/evaluation/sample-synthetic-scores.json --csv /tmp/scrum60-summary.csv --paired-anova
+F1 summaries: A total=4 n=3 missing=1 mean=0; B total=1 n=1 missing=0 mean=0.5; C total=3 n=3 missing=0 mean=0.5.
+Paired A/C demonstration: complete_pairs=3, incomplete_pairs=1, mean_c_minus_a=0.5, F=11.999999999999995, df1=1, df2=2, p=0.07417990022744857.
+CSV generated successfully. No live model call, actual SQLite research extraction, or participant trial was performed. Student local validation pending.
+
+Student local validation - 2026-12-03
+Unit tests: 17 passed in 0.252s
+SciPy: 1.18.1
+NumPy: 2.5.5
+F statistic: 12.00
+p-value: 0.07417990022744857
+Complete pairs: 3
+Incomplete pairs: 1
+CSV export: PASS (14 metric rows inspected)
+Overall synthetic verification: PASS
