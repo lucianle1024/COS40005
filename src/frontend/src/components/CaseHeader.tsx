@@ -1,5 +1,6 @@
 import type { InvestigationCase } from '../api/generated';
 import type { WorkflowMode } from '../state/investigation';
+import { DatasetSelector, type DatasetOption } from './DatasetSelector';
 import { ModeSelector } from './ModeSelector';
 import { Icon } from './Icons';
 export function CaseHeader({
@@ -9,6 +10,9 @@ export function CaseHeader({
   onBrief,
   onAbout,
   connected = false,
+  datasets,
+  selectedDatasetId,
+  onDatasetChange,
 }: {
   data: InvestigationCase;
   mode: WorkflowMode;
@@ -16,6 +20,9 @@ export function CaseHeader({
   onBrief: () => void;
   onAbout: () => void;
   connected?: boolean;
+  datasets?: DatasetOption[];
+  selectedDatasetId?: string;
+  onDatasetChange?: (datasetId: string) => void;
 }) {
   return (
     <header className="command-bar">
@@ -36,6 +43,14 @@ export function CaseHeader({
         <ModeSelector mode={mode} onChange={onModeChange} />
       )}
       <div className="command-actions">
+        {datasets && selectedDatasetId && onDatasetChange && (
+          <DatasetSelector
+            datasets={datasets}
+            value={selectedDatasetId}
+            onChange={onDatasetChange}
+            disabled={connected}
+          />
+        )}
         <button type="button" className="command-button" onClick={onBrief}>
           Case brief
         </button>

@@ -1,5 +1,5 @@
 import { validateFindings } from './state/investigation';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { ConnectedCaseLoader } from './api/sessions';
 import { loadDemoCase } from './api/demo-provider';
 import { useInvestigation } from './hooks/useInvestigation';
@@ -14,12 +14,24 @@ import { Modal } from './components/Modal';
 import { Icon } from './components/Icons';
 import { BackendConnection } from './components/BackendConnection';
 
+import type { DatasetOption } from './components/DatasetSelector';
+
 export interface AppProps {
   loadCase?: CaseLoader;
   loadConnectedCase?: ConnectedCaseLoader;
+  initialMode?: 'A' | 'B' | 'C';
 }
-const defaultLoader = () => loadDemoCase('case-01');
-export default function App({ loadCase = defaultLoader, loadConnectedCase }: AppProps) {
+
+const DATASET_OPTIONS: DatasetOption[] = [
+  { id: 'case-01', label: 'Case 01 — Phishing & PowerShell', category: 'Sysmon/Zeek' },
+];
+
+export default function App({ loadCase, loadConnectedCase, initialMode }: AppProps) {
+  const [selectedDatasetId, setSelectedDatasetId] = useState('case-01');
+  const activeLoader = useCallback(
+    () => (loadCase ? loadCase() : loadDemoCase(selectedDatasetId)),
+    [loadCase, selectedDatasetId],
+  );
   const {
     data,
     draft,
@@ -27,6 +39,7 @@ export default function App({ loadCase = defaultLoader, loadConnectedCase }: App
     startedAt,
     loading,
     loadFailed,
+    loadError,
     activeId,
     dirty,
     saveStatus,
@@ -50,7 +63,7 @@ export default function App({ loadCase = defaultLoader, loadConnectedCase }: App
     cancelNewDraft,
     createBlankDraft,
     cancelFinalisation,
-  } = useInvestigation(loadCase, loadConnectedCase);
+  } = useInvestigation(activeLoader, loadConnectedCase);
   const connected = Boolean(loadConnectedCase);
   const [about, setAbout] = useState(false);
   const [brief, setBrief] = useState(false);
@@ -75,6 +88,9 @@ export default function App({ loadCase = defaultLoader, loadConnectedCase }: App
             onModeChange={requestMode}
             onBrief={() => setBrief(true)}
             onAbout={() => setAbout(true)}
+            datasets={DATASET_OPTIONS}
+            selectedDatasetId={selectedDatasetId}
+            onDatasetChange={setSelectedDatasetId}
           />
         ) : (
           <div className="loading-brand">
@@ -93,7 +109,11 @@ export default function App({ loadCase = defaultLoader, loadConnectedCase }: App
             <Icon name="record" size={28} />
             <h1>Opening the workspace</h1>
             <p role="status">
-              {connected ? 'Opening Case 1 session…' : 'Loading synthetic case records...'}
+              {connected && initialMode === 'B'
+                ? 'Running the configured local AI model. Analysis may take several minutes...'
+                : connected
+                  ? 'Opening Case 1 session…'
+                  : 'Loading synthetic case records...'}
             </p>
           </div>
         ) : loadFailed ? (
@@ -101,7 +121,7 @@ export default function App({ loadCase = defaultLoader, loadConnectedCase }: App
             <h1>Case unavailable</h1>
             <p role="alert">
               {connected
-                ? 'Could not open Case 1. Check that the session API is running, then try again.'
+                ? `Could not open Case 1. ${loadError || 'Check the backend connection and try again.'}`
                 : 'Could not load the demonstration case. No substitute data has been shown.'}
             </p>
             <button type="button" className="primary-button" onClick={retry}>
@@ -251,8 +271,9 @@ export default function App({ loadCase = defaultLoader, loadConnectedCase }: App
       >
         {connected ? (
           <p>
-            Case 1 uses server-backed sessions and findings. Mode B runs a fixed-rule assessment.
-            Mode C shows fixed-rule advice. Reviews are kept while this workspace is open.
+            Case 1 uses server-backed sessions and findings. Mode B runs a local Ollama model and
+            saves its structured report. Mode C shows fixed-rule advice. Reviews are kept while this
+            workspace is open.
           </p>
         ) : (
           <div className="about-copy">

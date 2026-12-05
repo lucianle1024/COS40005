@@ -123,6 +123,7 @@ class ReportAdapterTests(unittest.TestCase):
             self.assertEqual(result["tp"], 2)
             self.assertEqual(result["evidence_ids"], ["EVENT-1"])
 
+
     def test_a_sha1_coverage_rejected(self):
         self.truth["truth_iocs"].append({"type": "sha1", "value": "a"*40})
         self.write_truth()

@@ -101,11 +101,10 @@ For a secondary score, predefine criteria and required evidence before trials, a
 
 - Reviewed upstream `main`: `f2438dcfa348231ed2bf48d6ae8a89c607065dd4`.
 - Proposed revised truth-file SHA-256: `f8e0d4b2c87b5952aaaefe7df517152b447d63adc8d6313842fee67044f3e1bd`. The existing session API assigns `case_version: 1.0`; the research reference hash identifies the revised answer key. Freeze both and the rubric version after review.
-<<<<<<< Updated upstream
-- Condition B currently accepts only `ip`, `domain`, `md5`, `sha256` (including PR #17). Phi and Quang must coordinate SHA-1 support in the shared output schema and prompt before comparing A/B/C using the revised truth. Do not report missing SHA-1 from an unsupported AI schema as participant performance. A/C typed final-report integration remains SCRUM-126/127 work.
-=======
 - Condition B v2 and v3 accept `ip`, `domain`, `md5`, `sha1`, and `sha256`; earlier v1 reports remain limited to `ip`, `domain`, `md5`, and `sha256`. V3 also tightens evidence citation handling. Review the current prompt/schema and scoring contract with Phi, Quang, and the case owner before comparing A/B/C using revised truth. Do not report missing SHA-1 from a v1 report as participant performance. A/C typed final-report integration remains SCRUM-126/127 work.
->>>>>>> Stashed changes
+=======
+- Condition B v2 accepts `ip`, `domain`, `md5`, `sha1`, and `sha256`; earlier v1 reports remain limited to `ip`, `domain`, `md5`, and `sha256`. Review the v2 prompt/schema and scoring contract with Phi, Quang, and the case owner before comparing A/B/C using revised truth. Do not report missing SHA-1 from a v1 report as participant performance. A/C typed final-report integration remains SCRUM-126/127 work.
+>>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
 - Case 2/2 Test 2 and other datasets are unchanged; their typed truth sets require case-owner review before any additional SHA-1 inclusion.
 
 ## Secondary outcomes

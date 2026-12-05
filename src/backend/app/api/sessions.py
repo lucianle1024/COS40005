@@ -2,13 +2,15 @@
 import json
 import os
 from pathlib import Path
+from threading import Lock
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.ai.providers import case_advice, label_case
+from app.ai.condition_b_eval import OLLAMA_MODELS, analyze_condition_b
+from app.ai.router import get_advice as generate_advice
 from app.db.repositories import Sessions
 from app.domain.rules import InvalidTransition
 from app.domain.types import Action, Mode
@@ -20,9 +22,17 @@ CASE_VERSION = "1.0"
 CASE_PATH = Path(
     os.environ.get(
         "CASE_PATH",
-        Path(__file__).resolve().parents[2] / "cases/case_01/case_01_evidence.json",            
+        Path(__file__).resolve().parents[4]
+        / "data/scenarios/case_01/case_01_evidence.json",
     )
 )
+_condition_b_locks = {}
+_condition_b_locks_guard = Lock()
+
+
+def _condition_b_lock(session_id: str):
+    with _condition_b_locks_guard:
+        return _condition_b_locks.setdefault(session_id, Lock())
 
 class OpenSession(BaseModel):
     case_id: str
@@ -37,7 +47,11 @@ class Findings(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
 
 
-def create_router(database_path: Path) -> APIRouter:
+def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
+    if condition_b_model not in OLLAMA_MODELS:
+        raise ValueError(
+            "SOC_CONDITION_B_MODEL must be one of the configured local Ollama models."
+        )
     router = APIRouter(prefix="/sessions", tags=["sessions"])
     store = Sessions(database_path)
 
@@ -104,21 +118,22 @@ def create_router(database_path: Path) -> APIRouter:
     def finalise(session_id: str, findings: Findings):
         return save_findings(session_id, findings, Action.FINALISE)
 
-    @router.get("/{session_id}/advice", response_model=list[AdviceClaim])
+    @router.get("/{session_id}/advice")
     def get_advice(session_id: str):
         session = get_session(session_id)
         if session["mode"] != Mode.COMBINED.value:
             raise HTTPException(403, "Advice is only available in Human + AI sessions.")
-        return case_advice(load_case())
+        if session.get("ai_advice") is not None:
+            return {"claims": session["ai_advice"], "metadata": session["ai_metadata"]}
+        try:
+            claims, metadata = generate_advice(load_case())
+            cached = store.cache_advice(session_id, [claim.model_dump() for claim in claims], metadata)
+            return {"claims": cached["ai_advice"], "metadata": cached["ai_metadata"]}
+        except Exception as error:
+            raise HTTPException(502, f"AI advice generation failed: {error}") from error
 
     @router.post("/{session_id}/complete-ai")
     def complete_ai(session_id: str):
-<<<<<<< Updated upstream
-        session = get_session(session_id)
-        if session["mode"] != Mode.AI.value or session["status"] != "active":
-            raise HTTPException(409, "Only active AI-only sessions can complete automatically.")
-        return apply(session_id, Action.COMPLETE_AI, label_case(load_case()).model_dump())
-=======
         condition_b_lock = _condition_b_lock(session_id)
         acquired = condition_b_lock.acquire(blocking=False)
         if not acquired:
@@ -132,6 +147,9 @@ def create_router(database_path: Path) -> APIRouter:
                 )
         try:
             session = get_session(session_id)
+            if session["status"] == "finalised":
+                return session
+
             if session["mode"] != Mode.AI.value or session["status"] != "active":
                 raise HTTPException(409, "Only active AI-only sessions can complete automatically.")
             try:
@@ -141,8 +159,11 @@ def create_router(database_path: Path) -> APIRouter:
             except ValueError as error:
                 raise HTTPException(502, f"Condition B returned an invalid report: {error}") from error
             return apply(session_id, Action.COMPLETE_AI, result.model_dump())
+<<<<<<< HEAD
         finally:
             condition_b_lock.release()
 >>>>>>> Stashed changes
+=======
+>>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
 
     return router

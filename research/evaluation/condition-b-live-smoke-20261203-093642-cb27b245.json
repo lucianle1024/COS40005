@@ -1,0 +1,22 @@
+{
+  "summary": "Analysis of synthetic test evidence indicates a connection attempt to a documentation-only IP address without any actual security incident.",
+  "reported_iocs": [],
+  "timeline": [
+    {
+      "timestamp": "N/A",
+      "description": "Synthetic test connection attempt recorded targeting documentation-only IP 192.0.2.45.",
+      "evidence_ids": [
+        "E01"
+      ]
+    }
+  ],
+  "recommended_actions": [
+    "No action required as this is a synthetic test with documentation-only data."
+  ],
+  "scenario_id": "live-smoke-synthetic-001",
+  "scenario_version": "0.1",
+  "condition": "B",
+  "model": "gemini-3.5-flash-lite",
+  "prompt_version": "condition-b-v1",
+  "run_duration_ms": 1010
+}

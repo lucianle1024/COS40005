@@ -1,0 +1,12 @@
+{
+  "process_names": [
+    "python.exe",
+    "powershell.exe",
+    "setdefaultbrowser.exe",
+    "firefox.exe"
+  ],
+  "registry_target_prefixes": [
+    "HKLM\\System\\CurrentControlSet\\Control\\Lsa\\OfflineJoin",
+    "HKLM\\System\\CurrentControlSet\\Services\\Netlogon"
+  ]
+}
