@@ -1,4 +1,5 @@
 """Open Case 1 sessions and persist draft or final findings."""
+import json
 import os
 from pathlib import Path
 from threading import Lock
@@ -18,13 +19,20 @@ from app.schemas.scenario import AdviceClaim, ScenarioInput
 # Fallback to case_01 if CASE_PATH is not set, for local development convenience.
 CASE_ID = "case_01"
 CASE_VERSION = "1.0"
-CASE_PATH = Path(
-    os.environ.get(
-        "CASE_PATH",
-        Path(__file__).resolve().parents[4]
-        / "data/scenarios/case_01/case_01_evidence.json",
+
+
+def _case_path() -> Path:
+    configured = os.environ.get("CASE_PATH")
+    if configured:
+        return Path(configured)
+    relative = Path("data/scenarios/case_01/case_01_evidence.json")
+    return next(
+        (root / relative for root in Path(__file__).resolve().parents if (root / relative).is_file()),
+        Path(__file__).resolve().parents[2] / "cases/case_01/case_01_evidence.json",
     )
-)
+
+
+CASE_PATH = _case_path()
 _condition_b_locks = {}
 _condition_b_locks_guard = Lock()
 
@@ -40,10 +48,33 @@ class OpenSession(BaseModel):
     attempt_key: UUID | None = None
 
 
+class AnalystReview(BaseModel):
+    decision: Literal["accept", "revise", "reject"]
+    revision: str = ""
+
+
 class Findings(BaseModel):
     classification: Literal["undetermined", "benign", "suspicious", "malicious"] = "undetermined"
     reasoning: str = ""
     evidence_ids: list[str] = Field(default_factory=list)
+    reviews: dict[str, AnalystReview] | None = None
+
+
+def load_case() -> ScenarioInput:
+    content = CASE_PATH.read_text(encoding="utf-8-sig")
+    records = (
+        (json.dumps(event) for event in json.loads(content))
+        if content.lstrip().startswith("[")
+        else content.splitlines()
+    )
+    return ScenarioInput(
+        id=CASE_ID, version=CASE_VERSION, title="Endpoint Script Execution Alert",
+        evidence=[
+            {"id": f"EVENT-{index}", "type": "windows-event", "text": line}
+            for index, line in enumerate(records, 1)
+            if line.strip()
+        ],
+    )
 
 
 def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
@@ -53,16 +84,6 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
         )
     router = APIRouter(prefix="/sessions", tags=["sessions"])
     store = Sessions(database_path)
-
-    def load_case() -> ScenarioInput:
-        return ScenarioInput(
-            id=CASE_ID, version=CASE_VERSION, title="Endpoint Script Execution Alert",
-            evidence=[
-                {"id": f"EVENT-{index}", "type": "windows-event", "text": line}
-                for index, line in enumerate(CASE_PATH.read_text(encoding="utf-8-sig").splitlines(), 1)
-                if line.strip()
-            ],
-        )
 
     @router.get("/case-01")
     def get_case():
@@ -90,12 +111,19 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
             raise HTTPException(409, str(error)) from error
 
     def save_findings(session_id: str, findings: Findings, action: Action):
-        valid_ids = {record.id for record in load_case().evidence}
+        scenario = load_case()
+        valid_ids = {record.id for record in scenario.evidence}
+        if findings.reviews:
+            session = get_session(session_id)
+            if session["mode"] != Mode.COMBINED.value:
+                raise HTTPException(403, "Reviews require a Human + AI session.")
+            if set(findings.reviews) - {claim["id"] for claim in session["ai_advice"] or []}:
+                raise HTTPException(422, "Unknown advice claim for this case.")
         if set(findings.evidence_ids) - valid_ids:
             raise HTTPException(422, "A citation does not exist in this case version.")
         if action is Action.FINALISE and (not findings.reasoning.strip() or not findings.evidence_ids):
             raise HTTPException(422, "Final findings require reasoning and at least one citation.")
-        return apply(session_id, action, findings.model_dump())
+        return apply(session_id, action, findings.model_dump(exclude_none=True))
 
     @router.post("/{session_id}/draft")
     def save_draft(session_id: str, findings: Findings):
