@@ -88,9 +88,6 @@ class ConditionBEvaluationTests(unittest.TestCase):
         self.assertEqual(result.condition, "B")
         self.assertEqual(result.model, "test-model")
         self.assertEqual(result.prompt_version, "condition-b-v3")
-=======
-        self.assertEqual(result.prompt_version, "condition-b-v2")
->>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
         self.assertGreaterEqual(result.run_duration_ms, 0)
         self.assertEqual(
             result.reported_iocs[0].model_dump(),
@@ -291,16 +288,9 @@ class ConditionBEvaluationTests(unittest.TestCase):
 
         result = analyze_condition_b(self.scenario, client=client)
 
-<<<<<<< HEAD
         self.assertEqual(result.prompt_version, "condition-b-v3")
         self.assertEqual(result.reported_iocs[-1].type, "sha1")
 
->>>>>>> Stashed changes
-=======
-        self.assertEqual(result.prompt_version, "condition-b-v2")
-        self.assertEqual(result.reported_iocs[-1].type, "sha1")
-
->>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
     def test_rejects_ioc_types_outside_the_scoring_contract(self):
         with self.assertRaises(ValidationError):
             ConditionBModelAnalysis(
@@ -347,13 +337,7 @@ class ConditionBEvaluationTests(unittest.TestCase):
             scenario_id=self.scenario.id,
             scenario_version=self.scenario.version,
             model="test-model",
-        self.assertEqual(result.prompt_version, "condition-b-v3")
-        self.assertEqual(result.reported_iocs[-1].type, "sha1")
-
-
-=======
-            prompt_version="condition-b-v2",
->>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
+            prompt_version="condition-b-v3",
             run_duration_ms=12,
         )
         with tempfile.TemporaryDirectory() as directory:

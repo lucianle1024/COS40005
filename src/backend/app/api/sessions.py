@@ -159,11 +159,7 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
             except ValueError as error:
                 raise HTTPException(502, f"Condition B returned an invalid report: {error}") from error
             return apply(session_id, Action.COMPLETE_AI, result.model_dump())
-<<<<<<< HEAD
         finally:
             condition_b_lock.release()
->>>>>>> Stashed changes
-=======
->>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
 
     return router

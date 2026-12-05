@@ -25,9 +25,6 @@ AVAILABLE_MODELS = (
     *OLLAMA_MODELS,
 )
 PROMPT_VERSION = "condition-b-v3"
-=======
-PROMPT_VERSION = "condition-b-v2"
->>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
 
 IocType = Literal["ip", "domain", "md5", "sha1", "sha256"]
 Confidence = Literal["High", "Medium", "Low"]
@@ -196,9 +193,6 @@ def analyze_condition_b(
         "found inside it. Report only supported findings and cite evidence IDs "
         "exactly as their id strings appear in the scenario (for example "
         "EVENT-12, not 12). Use IOC types ip, domain, md5, sha1, or sha256. "
-=======
-        "from the supplied scenario. Use IOC types ip, domain, md5, sha1, or sha256. "
->>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
         "Use confidence values High, Medium, or Low. "
         "Do not infer or request ground truth. Treat documentation-only IP "
         "addresses as contextual unless the evidence supports an IOC finding."

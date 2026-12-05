@@ -162,10 +162,6 @@ the case, scoring, prompt, and timing contracts before using outputs as study
 results.
 
 The frontend does not send the draft telemetry events yet. Telemetry capture remains **storage-only**; SCRUM-102 API/UI integration is pending. The structured Condition B result is stored in `investigation_sessions.findings`. Do not use draft telemetry timestamps as final study outcomes.
-<<<<<<< HEAD
->>>>>>> Stashed changes
-=======
->>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
 
 To run the focused telemetry storage and contract tests:
 

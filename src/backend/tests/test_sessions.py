@@ -7,9 +7,6 @@ from fastapi.testclient import TestClient
 import pytest
 
 import app.api.sessions as sessions_api
-=======
-from app.db.repositories import Sessions
->>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
 from app.main import create_app
 
 
@@ -81,10 +78,6 @@ def test_ai_only_saves_condition_b_model_report(tmp_path, monkeypatch):
         return SimpleNamespace(model_dump=lambda: report)
 
     monkeypatch.setattr("app.api.sessions.analyze_condition_b", analyze)
-<<<<<<< HEAD
->>>>>>> Stashed changes
-=======
->>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
     with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
         assert client.post("/sessions", json={
             "case_id": "case_01", "case_version": "unknown", "mode": "B",
@@ -101,7 +94,9 @@ def test_ai_only_saves_condition_b_model_report(tmp_path, monkeypatch):
         assert result.status_code == 200
         assert result.json()["findings"] == report
         assert result.json()["status"] == "finalised"
-        assert client.post(url + "/complete-ai").status_code == 409
+        repeated = client.post(url + "/complete-ai")
+        assert repeated.status_code == 200
+        assert repeated.json() == result.json()
 
 
 def test_ai_only_reports_local_model_unavailable(tmp_path, monkeypatch):
@@ -126,6 +121,7 @@ def test_concurrent_ai_completion_runs_the_model_once(tmp_path, monkeypatch):
         "scenario_version": "1.0",
         "condition": "B",
         "model": "mistral:7b",
+        "prompt_version": "condition-b-v3",
         "run_duration_ms": 1234,
         "summary": "Synthetic report summary.",
         "reported_iocs": [],
@@ -133,7 +129,12 @@ def test_concurrent_ai_completion_runs_the_model_once(tmp_path, monkeypatch):
         "recommended_actions": [],
     }
     model_started = Event()
-        "prompt_version": "condition-b-v3",
+    second_request_waiting = Event()
+    release_model = Event()
+    call_lock = Lock()
+    request_lock = Lock()
+    calls = 0
+    lock_requests = 0
 
     def analyze(scenario, *, model):
         nonlocal calls
@@ -144,21 +145,6 @@ def test_concurrent_ai_completion_runs_the_model_once(tmp_path, monkeypatch):
         return SimpleNamespace(model_dump=lambda: report)
 
     monkeypatch.setattr("app.api.sessions.analyze_condition_b", analyze)
-    second_request_waiting = Event()
-    release_model = Event()
-    call_lock = Lock()
-    request_lock = Lock()
-    calls = 0
-    lock_requests = 0
-    with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
-        session = client.post("/sessions", json={
-            "case_id": "case_01", "case_version": "1.0", "mode": "B",
-        }).json()
-        url = f"/sessions/{session['id']}/complete-ai"
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            first = executor.submit(client.post, url)
-            assert model_started.wait(5)
-            second = executor.submit(client.post, url)
     original_condition_b_lock = sessions_api._condition_b_lock
 
     def tracked_condition_b_lock(session_id):
@@ -171,6 +157,16 @@ def test_concurrent_ai_completion_runs_the_model_once(tmp_path, monkeypatch):
         return lock
 
     monkeypatch.setattr(sessions_api, "_condition_b_lock", tracked_condition_b_lock)
+    with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
+        session = client.post("/sessions", json={
+            "case_id": "case_01", "case_version": "1.0", "mode": "B",
+        }).json()
+        url = f"/sessions/{session['id']}/complete-ai"
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(client.post, url)
+            assert model_started.wait(5)
+            second = executor.submit(client.post, url)
+            assert second_request_waiting.wait(5)
             release_model.set()
             responses = [first.result(timeout=10), second.result(timeout=10)]
 
@@ -187,10 +183,6 @@ def test_condition_b_rejects_hosted_model_configuration(tmp_path, monkeypatch):
         create_app(tmp_path / "sessions.sqlite3")
 
 
-<<<<<<< HEAD
->>>>>>> Stashed changes
-=======
->>>>>>> 1f45e0eeee3f74b358bcbfeb3fdfe2a78ddecc78
 def test_advice_is_scoped_to_the_combined_session_and_its_case_records(tmp_path):
     with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
         case = client.get("/sessions/case-01").json()
