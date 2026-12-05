@@ -162,6 +162,27 @@ try {
     false,
   );
 
+  if (process.env.SOC_TEST_CONDITION_B === 'true') {
+    const conditionB = await context.newPage();
+    conditionB.setDefaultTimeout(360_000);
+    await conditionB.goto(baseUrl);
+    await conditionB.getByLabel('Evidence source').selectOption('connected');
+    await conditionB.getByLabel('Condition').selectOption('B');
+    await conditionB.getByLabel('Run one-record Condition B smoke test').check();
+    await conditionB.getByRole('button', { name: 'Open connected session' }).click();
+    await conditionB.getByText('Model summary', { exact: true }).waitFor();
+    await conditionB
+      .getByText(/Configured AI-only analysis from nvidia\/nemotron-3-ultra-550b-a55b:free/)
+      .waitFor();
+    const summary = await conditionB.locator('.automated-result p').nth(1).textContent();
+    assert.ok(summary?.trim(), 'Condition B should display the generated model summary.');
+    await conditionB
+      .getByRole('note')
+      .getByText(/only one Case 1 record was analyzed/)
+      .waitFor();
+    console.log('OpenRouter Condition B smoke test passed and displayed its report.');
+  }
+
   console.log(
     'Connected browser flow passed, including Mode C advice, evidence links, retry, review, saving, two-tab conflict and reload.',
   );

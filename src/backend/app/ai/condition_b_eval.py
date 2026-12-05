@@ -325,7 +325,9 @@ def _analyze_batch(
         api_key = os.environ.get("OPENROUTER_API_KEY")
         if not api_key:
             raise RuntimeError(
-                "Set OPENROUTER_API_KEY in the backend environment before running Condition B."
+                "OpenRouter is selected, but OPENROUTER_API_KEY is missing from the "
+                "backend process environment. Set it for the backend and restart "
+                "the server before retrying Condition B."
             )
         response_text = _generate_openrouter_content(
             model,

@@ -82,7 +82,38 @@ The session API provides these behaviors:
 
 This is a local development build. Participant access control and telemetry are outside this increment. Automated tests prove code-level support for the behaviors they exercise, but do not measure participant performance or establish research outcomes. Participant testing requires session records and telemetry so that participant actions and investigation outcomes can be analyzed using the evaluation metrics.
 
-`SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. The connected app defaults to `SOC_CONDITION_B_PROVIDER=openrouter` and `SOC_CONDITION_B_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free`; set `OPENROUTER_API_KEY` in the backend process environment before using this provider. Never put the key in frontend configuration or commit it. The model ID is configurable and is a project default, not a team-approved model selection. OpenRouter free-model availability and rate limits can change, and a provider failure may require restarting the analysis. For local Ollama development, set `SOC_CONDITION_B_PROVIDER=ollama` and choose one of `qwen2.5:3b`, `llama3.2:3b`, `mistral:7b`, or `deepseek-r1:7b` in `SOC_CONDITION_B_MODEL`. Condition B evidence is sent to the configured provider; obtain team approval before using real case data with a cloud provider. Use the one-record Case 1 B smoke test to check the connected flow; it does not replace full-case analysis. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
+`SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. The connected app defaults to `SOC_CONDITION_B_PROVIDER=openrouter` and `SOC_CONDITION_B_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free`. The matching settings in `.env.example` keep the provider/model pair valid; the Ollama alternative is documented there as a pair. OpenRouter free-model availability and rate limits can change, and a provider failure may require restarting the analysis. Condition B evidence is sent to the configured provider; obtain team approval before using real case data with a cloud provider. Use the one-record Case 1 B smoke test to check the connected flow; it does not replace full-case analysis. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
+
+### OpenRouter key setup and ownership
+
+The backend reads `OPENROUTER_API_KEY` from the backend process environment. If OpenRouter is selected and the key is missing, Condition B returns a setup error; set the key and restart the backend before retrying. Do not put the key in `.env`, `.env.example`, source code, frontend variables, or browser assets.
+
+From `src/backend`, securely enter a local key in PowerShell and start the backend in the same terminal:
+
+```powershell
+$secureKey = Read-Host "OpenRouter API key" -AsSecureString
+$env:OPENROUTER_API_KEY = [System.Net.NetworkCredential]::new("", $secureKey).Password
+Remove-Variable secureKey
+try {
+    .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+} finally {
+    Remove-Item Env:OPENROUTER_API_KEY -ErrorAction SilentlyContinue
+}
+```
+
+In Bash, use a hidden prompt and start the backend from that shell:
+
+```bash
+read -r -s -p "OpenRouter API key: " OPENROUTER_API_KEY
+printf '\n'
+export OPENROUTER_API_KEY
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+unset OPENROUTER_API_KEY
+```
+
+For shared CI, use a **project-managed OpenRouter key**, not a teammate's personal key. Add it as the repository Actions secret `OPENROUTER_API_KEY` under **Settings → Secrets and variables → Actions**. The connected workflow uses that secret only for its backend process and runs the live Condition B smoke test only on manual dispatch when the secret is available; ordinary push/PR CI remains mocked/offline, and forked PRs do not receive secrets. Keep the key out of frontend configuration and test logs.
+
+The project lead should designate a named key steward before enabling the shared secret. Record the steward, secret scope, approved usage budget, and last rotation date in the team's private credential inventory (not in this repository). Restrict GitHub secret access to maintainers who need it, set a hard OpenRouter usage limit/budget, disable automatic top-ups unless explicitly approved, and rotate the key on the team's schedule and after exposure or a steward/access change. Individual developers may use their own keys locally.
 
 ## Run backend tests
 
