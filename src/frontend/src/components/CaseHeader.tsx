@@ -39,10 +39,12 @@ export function CaseHeader({
       </div>
       {connected ? (
         <span>{{ human: 'Human only', ai: 'AI only', combined: 'Human + AI' }[mode]}</span>
-      ) : data.provenance === 'local-archive' ? (
-        <span className="badge badge-neutral">Human-only local review</span>
       ) : (
-        <ModeSelector mode={mode} onChange={onModeChange} />
+        <ModeSelector
+          mode={mode}
+          onChange={onModeChange}
+          disableAiOnly={data.provenance === 'local-archive'}
+        />
       )}
       <div className="command-actions">
         {datasets && selectedDatasetId && onDatasetChange && (

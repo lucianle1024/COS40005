@@ -62,7 +62,7 @@ export default function App({
     cancelNewDraft,
     createBlankDraft,
     cancelFinalisation,
-  } = useInvestigation(activeLoader, loadConnectedCase);
+  } = useInvestigation(activeLoader, loadConnectedCase, initialMode);
   const connected = Boolean(loadConnectedCase);
   const [about, setAbout] = useState(false);
   const [brief, setBrief] = useState(false);
@@ -287,11 +287,12 @@ export default function App({
           <div className="about-copy">
             <p>
               Case 1 evidence is decrypted and processed in this browser. The archive and extracted
-              events are not sent to the backend.
+              events are not sent to the backend. Human + AI mode uses evidence-linked browser-local
+              rules to provide suggestions; no model is run.
             </p>
             <p>
-              Draft findings are stored in this browser. This local view does not include server
-              advice, an AI report, or connected session persistence.
+              Draft findings and review choices are stored in this browser. AI-only mode requires a
+              connected session and is unavailable for local archives.
             </p>
           </div>
         ) : (

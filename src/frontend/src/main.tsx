@@ -52,7 +52,7 @@ function CaseSelection() {
     }
   }
 
-  if (localCase) return <App loadCase={loadLocalCase} />;
+  if (localCase) return <App loadCase={loadLocalCase} initialMode={condition} />;
 
   return (
     <main className="case-selection">
@@ -86,7 +86,7 @@ function CaseSelection() {
                 const nextSource = event.currentTarget.value as 'local' | 'connected';
                 setSource(nextSource);
                 setArchiveError('');
-                if (nextSource === 'local') setCondition('A');
+                if (nextSource === 'local' && condition === 'B') setCondition('A');
               }}
             >
               <option value="local">Local encrypted archive</option>
@@ -103,8 +103,8 @@ function CaseSelection() {
               <option value="B" disabled={source === 'local'}>
                 B — AI only{source === 'local' ? ' (connected only)' : ''}
               </option>
-              <option value="C" disabled={source === 'local'}>
-                C — Human + AI{source === 'local' ? ' (connected only)' : ''}
+              <option value="C">
+                C — Human + AI
               </option>
             </select>
           </label>
