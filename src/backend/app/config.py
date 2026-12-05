@@ -13,4 +13,4 @@ class Settings(BaseSettings):
         "http://localhost:5175",
     ]
     session_database: str = "investigation-sessions.sqlite3"
-    condition_b_model: str = "mistral:7b"
+    condition_b_model: str = "qwen2.5:3b"

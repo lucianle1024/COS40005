@@ -38,6 +38,18 @@ def test_concurrent_session_initialization_upgrades_legacy_schema(tmp_path):
     assert all(session["ai_metadata"] is None for session in opened)
 
 
+def test_finds_7zip_in_standard_windows_install_location(tmp_path, monkeypatch):
+    executable = tmp_path / "Program Files" / "7-Zip" / "7z.exe"
+    executable.parent.mkdir(parents=True)
+    executable.touch()
+    monkeypatch.setenv("CASE_7Z_PATH", "")
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "Program Files"))
+    monkeypatch.delenv("ProgramFiles(x86)", raising=False)
+    monkeypatch.setattr(sessions_api.shutil, "which", lambda _command: None)
+
+    assert sessions_api._seven_zip_executable() == str(executable)
+
+
 @pytest.fixture(autouse=True)
 def case_evidence(tmp_path, monkeypatch):
     evidence_path = tmp_path / "case_01_evidence.json"
@@ -84,7 +96,7 @@ def test_ai_only_saves_condition_b_model_report(tmp_path, monkeypatch):
         "scenario_id": "case_01",
         "scenario_version": "1.0",
         "condition": "B",
-        "model": "mistral:7b",
+        "model": "qwen2.5:3b",
         "prompt_version": "condition-b-v3",
         "run_duration_ms": 1234,
         "summary": "Synthetic report summary.",
@@ -102,7 +114,7 @@ def test_ai_only_saves_condition_b_model_report(tmp_path, monkeypatch):
 
     def analyze(scenario, *, model):
         assert scenario.id == "case_01"
-        assert model == "mistral:7b"
+        assert model == "qwen2.5:3b"
         return SimpleNamespace(model_dump=lambda: report)
 
     monkeypatch.setattr("app.api.sessions.analyze_condition_b", analyze)
@@ -127,6 +139,61 @@ def test_ai_only_saves_condition_b_model_report(tmp_path, monkeypatch):
         assert repeated.json() == result.json()
 
 
+def test_condition_b_smoke_test_is_separate_and_limited_to_one_record(
+    tmp_path,
+    monkeypatch,
+):
+    report = {
+        "scenario_id": sessions_api.CASE_B_DEMO_ID,
+        "scenario_version": sessions_api.CASE_B_DEMO_VERSION,
+        "condition": "B",
+        "model": "qwen2.5:3b",
+        "prompt_version": "condition-b-v3",
+        "run_duration_ms": 1234,
+        "summary": "Smoke-test report.",
+        "reported_iocs": [],
+        "timeline": [],
+        "recommended_actions": [],
+    }
+
+    def analyze(scenario, *, model):
+        assert scenario.id == sessions_api.CASE_B_DEMO_ID
+        assert scenario.version == sessions_api.CASE_B_DEMO_VERSION
+        assert len(scenario.evidence) == 1
+        assert model == "qwen2.5:3b"
+        return SimpleNamespace(model_dump=lambda: report)
+
+    monkeypatch.setattr("app.api.sessions.analyze_condition_b", analyze)
+    with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
+        full_case = client.get("/sessions/case-01").json()
+        demo_response = client.get("/sessions/case-01-b-demo")
+
+        assert demo_response.status_code == 200
+        demo_case = demo_response.json()
+        assert demo_case["id"] == sessions_api.CASE_B_DEMO_ID
+        assert demo_case["version"] == sessions_api.CASE_B_DEMO_VERSION
+        assert len(demo_case["evidence"]) == 1
+        assert len(full_case["evidence"]) == 39
+        assert demo_case["evidence"] == full_case["evidence"][:1]
+        assert client.post("/sessions", json={
+            "case_id": sessions_api.CASE_B_DEMO_ID,
+            "case_version": sessions_api.CASE_B_DEMO_VERSION,
+            "mode": "A",
+        }).status_code == 400
+        session_response = client.post("/sessions", json={
+            "case_id": sessions_api.CASE_B_DEMO_ID,
+            "case_version": sessions_api.CASE_B_DEMO_VERSION,
+            "mode": "B",
+        })
+        assert session_response.status_code == 201
+        session_id = session_response.json()["id"]
+
+        result = client.post(f"/sessions/{session_id}/complete-ai")
+
+    assert result.status_code == 200
+    assert result.json()["findings"] == report
+
+
 def test_ai_only_reports_local_model_unavailable(tmp_path, monkeypatch):
     def analyze(scenario, *, model):
         raise RuntimeError("Cannot connect to Ollama")
@@ -148,7 +215,7 @@ def test_concurrent_ai_completion_runs_the_model_once(tmp_path, monkeypatch):
         "scenario_id": "case_01",
         "scenario_version": "1.0",
         "condition": "B",
-        "model": "mistral:7b",
+        "model": "qwen2.5:3b",
         "prompt_version": "condition-b-v3",
         "run_duration_ms": 1234,
         "summary": "Synthetic report summary.",

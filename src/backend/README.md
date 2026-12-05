@@ -45,7 +45,7 @@ With the virtual environment activated, the same command works in Bash. Leave th
 
 The default CORS settings allow the frontend on ports 5173, 5174, and 5175. If you use another port, set `SOC_ALLOWED_ORIGINS` to a JSON list of allowed origins.
 
-Connected sessions support Cases 1, 2, and 3. `GET /sessions/cases/{case_id}` reads the matching evidence JSON when present; otherwise it extracts only the evidence member from that case's `case_0N_data.7z` using the local `7z` executable. The archive password defaults to `infected`; set `CASE_ARCHIVE_PASSWORD` to override it. Case 1 also retains the legacy `GET /sessions/case-01` route. A separate extracted JSON file is not required.
+Connected sessions support Cases 1, 2, and 3. `GET /sessions/cases/{case_id}` reads the matching evidence JSON when present; otherwise it extracts only the evidence member from that case's `case_0N_data.7z` using the local 7-Zip executable. The API checks `PATH` and standard Windows installation folders; set `CASE_7Z_PATH` if 7-Zip is installed elsewhere. The archive password defaults to `infected`; set `CASE_ARCHIVE_PASSWORD` to override it. Case 1 also retains the legacy `GET /sessions/case-01` route. A separate extracted JSON file is not required.
 
 ## Case evidence and connected sessions
 
@@ -73,6 +73,7 @@ In Swagger, expand **POST /investigate**, click **Try it out**, enter a JSON req
 The session API provides these behaviors:
 
 - `GET /sessions/cases/{case_id}` serves case metadata and evidence records, excluding evaluation answer keys. Supported IDs are `case_01`, `case_02`, and `case_03`.
+- `GET /sessions/case-01-b-demo` serves a separately identified, one-record Case 1 smoke-test scenario. It can only be opened in AI-only mode and must not be used as a full investigation or research result.
 - `POST /sessions` opens an attempt and records its start time. Repeating the same attempt key, case version, and mode resumes that attempt.
 - `GET /sessions/{id}` returns saved state. Draft and finalise routes save human findings. Finalisation requires reasoning and a case citation; subsequent writes return a conflict.
 - `POST /sessions/{id}/complete-ai` runs the configured local Ollama model for an active AI-only session and saves its structured Condition B report. `POST /investigate` remains a separate fixed-rule prototype.
@@ -80,7 +81,7 @@ The session API provides these behaviors:
 
 This is a local development build. Participant access control and telemetry are outside this increment. Automated tests prove code-level support for the behaviors they exercise, but do not measure participant performance or establish research outcomes. Participant testing requires session records and telemetry so that participant actions and investigation outcomes can be analyzed using the evaluation metrics.
 
-`SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. `SOC_CONDITION_B_MODEL` selects the local Ollama model for Mode B and defaults to `mistral:7b`. Supported values are `qwen2.5:3b`, `llama3.2:3b`, `mistral:7b`, and `deepseek-r1:7b`; the backend rejects hosted model IDs for this route. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
+`SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. `SOC_CONDITION_B_MODEL` selects the local Ollama model for Mode B and defaults to `qwen2.5:3b`. Supported values are `qwen2.5:3b`, `llama3.2:3b`, `mistral:7b`, and `deepseek-r1:7b`; the backend rejects hosted model IDs for this route. Use the one-record Case 1 B smoke test to check the connected model flow; it does not replace full-case analysis. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
 
 ## Run backend tests
 
@@ -144,7 +145,7 @@ Install and start [Ollama](https://ollama.com/download), then download the
 selected local model. For the default:
 
 ```powershell
-ollama pull mistral:7b
+ollama pull qwen2.5:3b
 ```
 
 Ollama's local API defaults to `http://127.0.0.1:11434`; set `OLLAMA_HOST` if

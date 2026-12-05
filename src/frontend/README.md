@@ -15,6 +15,7 @@ Open localhost. If the backend is on another port, set `VITE_API_BASE_URL` befor
 ## Case selection
 
 - **Connected sessions** support Cases 1, 2, and 3. Human-only findings save to the backend; AI-only runs the configured model; Human + AI loads advice for the selected case. Model inference may take several minutes and requires the backend's configured provider. Review choices stay in the open workspace.
+- For Case 1 Condition B, select **Run one-record Condition B smoke test** to check the connected session, model request, persisted report, and report display using only the first real evidence record. It is not a full-case investigation or research result; the regular Condition B option continues to use the full Case 1 dataset.
 - **Local case archives** let you choose Case 1, 2, or 3 on the case selection page, then open the matching `case_0N_data.7z`. The default password is prefilled. The browser decrypts the archive in a Web Worker, extracts only that case's evidence JSON, and keeps evidence and drafts local; it does not send archive contents to FastAPI. This path is human-only and does not include server advice or AI output.
 - **Phishing demo** opens the four-record fixture and supports all three demo modes. Its draft storage is browser-local.
 

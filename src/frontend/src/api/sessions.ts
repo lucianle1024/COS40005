@@ -126,7 +126,11 @@ function restoreDraft(data: InvestigationCase, session: Session): InvestigationD
 
 export async function openConnectedCase(caseId: string, mode: Mode) {
   const casePath =
-    caseId === 'case_01' ? '/sessions/case-01' : '/sessions/cases/' + encodeURIComponent(caseId);
+    caseId === 'case_01'
+      ? '/sessions/case-01'
+      : caseId === 'case_01_b_demo'
+        ? '/sessions/case-01-b-demo'
+        : '/sessions/cases/' + encodeURIComponent(caseId);
   const input = await request<CaseInput>(casePath);
   const key = 'cos40005.attempt:' + input.id + ':' + input.version + ':' + mode;
   let attemptKey = sessionStorage.getItem(key);
