@@ -45,19 +45,24 @@ const rules: Rule[] = [
 
 /** Browser-local rule suggestions for encrypted archives; evidence is never sent to a service. */
 export function createLocalAdvice(evidence: EvidenceRecord[]): AdviceItem[] {
-  const searchable = evidence.map((record) => ({ record, text: `${record.title}\n${record.content}` }));
+  const searchable = evidence.map((record) => ({
+    record,
+    text: `${record.title}\n${record.content}`,
+  }));
   return rules.flatMap((rule) => {
     const evidenceIds = searchable
       .filter(({ text }) => rule.match.test(text))
       .map(({ record }) => record.id);
     return evidenceIds.length
-      ? [{
-          id: rule.id,
-          title: rule.title,
-          classification: rule.classification,
-          rationale: rule.rationale,
-          evidenceIds: evidenceIds.slice(0, 8),
-        }]
+      ? [
+          {
+            id: rule.id,
+            title: rule.title,
+            classification: rule.classification,
+            rationale: rule.rationale,
+            evidenceIds: evidenceIds.slice(0, 8),
+          },
+        ]
       : [];
   });
 }

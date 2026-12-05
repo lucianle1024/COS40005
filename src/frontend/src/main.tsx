@@ -103,9 +103,7 @@ function CaseSelection() {
               <option value="B" disabled={source === 'local'}>
                 B — AI only{source === 'local' ? ' (connected only)' : ''}
               </option>
-              <option value="C">
-                C — Human + AI
-              </option>
+              <option value="C">C — Human + AI</option>
             </select>
           </label>
           {source === 'local' && (
