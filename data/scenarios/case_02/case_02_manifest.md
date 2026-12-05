@@ -7,9 +7,24 @@
 - **Hosts:** `WORKSTATION5.theshire.local` (`172.18.39.5`), `MORDORDC.theshire.local` (`172.18.38.5`), `WORKSTATION6.theshire.local` (`172.18.39.6`), `WORKSTATION7.theshire.local` (`172.18.39.7`)
 - **Compromised User:** `THESHIRE\pgustavo`
 - **Raw Dataset File:** `purplesharp_ad_playbook_I_2020-10-22042947.json` (25,993 events)
-- **Evidence File:** `case_02_evidence.json` (295 curated events)
+- **Zircolite Input:** 25,561 events processed; 432 filtered by log source
+- **Detection File:** `sigma_detections.json` (25 detection records across 21 matched rules; Zircolite 4.9.0 bundled `rules_windows_merged.json`, 4,529 rules loaded)
+- **Evidence File:** `case_02_evidence.json` (7,938 events)
 - **Truth File:** `case_02_truth.json`
 - **Data Time Range:** `2020-10-22T08:29:48.785Z` → `2020-10-22T08:30:42.832Z` (UTC–4 local `2020-10-22 04:29:46` → `2020-10-22 04:30:40`)
+
+---
+
+## Evidence Selection
+
+The evidence file is generated from the raw NDJSON and Zircolite detections. The extractor:
+
+1. Uses the 11 `ProcessGuid` values found in detection matches to include events whose `ProcessGuid` or `ParentProcessGuid` matches.
+2. Includes all events with configured high-priority EventIDs: 1, 3, 11, 400, 800, 4103, 4104, 4624, 4625, 4688, 4769, 5140, 5145, and 1102.
+3. Includes up to 10 events for each configured background-noise EventID, ordered by timestamp and process GUID fields.
+4. Deduplicates the combined events and sorts them by `@timestamp`.
+
+The previous 295-event count and `seed=42` sampling table describe an older evidence-selection process and do not apply to this output. Counts reflect the latest recorded run and may change if the ruleset or extraction logic changes.
 
 ---
 

@@ -22,20 +22,45 @@ type Assessment = {
   supporting_evidence: string[];
   prototype: string;
 };
+type ConditionBResult = {
+  scenario_id: string;
+  scenario_version: string;
+  condition: 'B';
+  model: string;
+  prompt_version: string;
+  run_duration_ms: number;
+  summary: string;
+  reported_iocs: {
+    type: 'ip' | 'domain' | 'md5' | 'sha1' | 'sha256';
+    value: string;
+    evidence_ids: string[];
+    confidence: 'High' | 'Medium' | 'Low';
+  }[];
+  timeline: {
+    timestamp: string;
+    description: string;
+    evidence_ids: string[];
+  }[];
+  recommended_actions: string[];
+};
 type AdviceResponse = Omit<AdviceItem, 'evidenceIds'> & { evidence_ids: string[] };
+type AdviceEnvelope = {
+  claims: AdviceResponse[];
+  metadata: { model: string; prompt_version: string; latency_ms: number };
+};
 type Session = {
   id: string;
   mode: Mode;
   status: InvestigationDraft['status'] | 'active';
   started_at: string;
   completed_at: string | null;
-  findings: Findings | Assessment | null;
+  findings: Findings | Assessment | ConditionBResult | null;
 };
 
 const workflow: Record<Mode, WorkflowMode> = { A: 'human', B: 'ai', C: 'combined' };
 
-async function request<T>(path: string, body?: object): Promise<T> {
-  const signal = AbortSignal.timeout(10000);
+async function request<T>(path: string, body?: object, timeoutMs = 10000): Promise<T> {
+  const signal = AbortSignal.timeout(timeoutMs);
   try {
     const response = await fetch(apiBaseUrl + path, {
       cache: 'no-store',
@@ -98,7 +123,7 @@ export async function openCaseOne(mode: Mode) {
   });
   if (mode === 'B' && session.status === 'active') {
     try {
-      session = await request<Session>('/sessions/' + session.id + '/complete-ai', {});
+      session = await request<Session>('/sessions/' + session.id + '/complete-ai', {}, 360000);
     } catch (error) {
       session = await request<Session>('/sessions/' + session.id);
       if (session.status !== 'finalised') throw error;
@@ -108,13 +133,25 @@ export async function openCaseOne(mode: Mode) {
   const advice =
     mode === 'C'
       ? validateAdvice(
-          (await request<AdviceResponse[]>(path + '/advice')).map(({ evidence_ids, ...claim }) => ({
-            ...claim,
-            evidenceIds: evidence_ids,
-          })),
+          (await request<AdviceEnvelope>(path + '/advice')).claims.map(
+            ({ evidence_ids, ...claim }) => ({
+              ...claim,
+              evidenceIds: evidence_ids,
+            }),
+          ),
         )
       : [];
   const assessment = session.findings && 'label' in session.findings ? session.findings : null;
+  const conditionB =
+    session.findings && 'prompt_version' in session.findings ? session.findings : null;
+  const conditionBEvidenceIds = conditionB
+    ? [
+        ...new Set([
+          ...conditionB.reported_iocs.flatMap((ioc) => ioc.evidence_ids),
+          ...conditionB.timeline.flatMap((event) => event.evidence_ids),
+        ]),
+      ]
+    : [];
   const data: InvestigationCase = {
     id: input.id,
     version: input.version,
@@ -142,17 +179,46 @@ export async function openCaseOne(mode: Mode) {
     advice,
     automatedAssessment: {
       classification: assessment?.label ?? 'undetermined',
-      rationale: assessment?.rationale ?? 'No automated assessment is available for this mode.',
-      evidenceIds: assessment?.supporting_evidence ?? [],
-      limitations: [
-        'The Case 1 assessment uses fixed rules. Its confidence value is a rule score, not a calibrated probability.',
-        ...(assessment?.prototype === 'fixed-rule-v1'
-          ? [
-              'This saved assessment uses the original rules. Verify its explanation against the evidence.',
-            ]
-          : []),
-      ],
+      rationale:
+        conditionB?.summary ??
+        assessment?.rationale ??
+        'No automated assessment is available for this mode.',
+      evidenceIds: conditionB ? conditionBEvidenceIds : (assessment?.supporting_evidence ?? []),
+      limitations: conditionB
+        ? [
+            'This is an AI-generated local-model analysis, not a verified conclusion.',
+            'A valid evidence ID confirms the record exists, not that it supports the claim.',
+            'This read-only baseline does not include analyst review.',
+          ]
+        : [
+            'This assessment uses fixed rules. Its confidence value is a rule score, not a calibrated probability.',
+            ...(assessment?.prototype === 'fixed-rule-v1'
+              ? [
+                  'This saved assessment uses the original rules. Verify its explanation against the evidence.',
+                ]
+              : []),
+          ],
     },
+    conditionBReport: conditionB
+      ? {
+          model: conditionB.model,
+          promptVersion: conditionB.prompt_version,
+          runDurationMs: conditionB.run_duration_ms,
+          summary: conditionB.summary,
+          reportedIocs: conditionB.reported_iocs.map((ioc) => ({
+            type: ioc.type,
+            value: ioc.value,
+            evidenceIds: ioc.evidence_ids,
+            confidence: ioc.confidence,
+          })),
+          timeline: conditionB.timeline.map((event) => ({
+            timestamp: event.timestamp,
+            description: event.description,
+            evidenceIds: event.evidence_ids,
+          })),
+          recommendedActions: conditionB.recommended_actions,
+        }
+      : undefined,
   };
   return {
     data,

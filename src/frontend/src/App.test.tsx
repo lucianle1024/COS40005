@@ -309,4 +309,18 @@ describe('investigation workspace', () => {
       expect(screen.getByRole('heading', { name: 'A suspicious invoice' })).toBeVisible(),
     );
   });
+  it('surfaces local Condition B failures instead of hiding the backend error', async () => {
+    render(
+      <App
+        initialMode="B"
+        loadConnectedCase={() =>
+          Promise.reject(new Error('Condition B model unavailable: Cannot connect to Ollama'))
+        }
+      />,
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Condition B model unavailable: Cannot connect to Ollama',
+    );
+  });
 });

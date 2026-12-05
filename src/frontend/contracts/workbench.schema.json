@@ -23,7 +23,8 @@
     "summary": { "type": "string" },
     "evidence": { "type": "array", "items": { "$ref": "#/definitions/EvidenceRecord" } },
     "advice": { "type": "array", "items": { "$ref": "#/definitions/AdviceItem" } },
-    "automatedAssessment": { "$ref": "#/definitions/AutomatedAssessment" }
+    "automatedAssessment": { "$ref": "#/definitions/AutomatedAssessment" },
+    "conditionBReport": { "$ref": "#/definitions/ConditionBReport" }
   },
   "definitions": {
     "Identifier": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
@@ -74,6 +75,53 @@
         "rationale": { "type": "string" },
         "evidenceIds": { "$ref": "#/definitions/EvidenceIds" },
         "limitations": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ConditionBReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "promptVersion",
+        "runDurationMs",
+        "summary",
+        "reportedIocs",
+        "timeline",
+        "recommendedActions"
+      ],
+      "properties": {
+        "model": { "type": "string", "minLength": 1 },
+        "promptVersion": { "type": "string", "minLength": 1 },
+        "runDurationMs": { "type": "integer", "minimum": 0 },
+        "summary": { "type": "string", "minLength": 1 },
+        "reportedIocs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "value", "evidenceIds", "confidence"],
+            "properties": {
+              "type": { "type": "string", "enum": ["ip", "domain", "md5", "sha1", "sha256"] },
+              "value": { "type": "string", "minLength": 1 },
+              "evidenceIds": { "$ref": "#/definitions/EvidenceIds" },
+              "confidence": { "type": "string", "enum": ["High", "Medium", "Low"] }
+            }
+          }
+        },
+        "timeline": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["timestamp", "description", "evidenceIds"],
+            "properties": {
+              "timestamp": { "type": "string", "minLength": 1 },
+              "description": { "type": "string", "minLength": 1 },
+              "evidenceIds": { "$ref": "#/definitions/EvidenceIds" }
+            }
+          }
+        },
+        "recommendedActions": { "type": "array", "items": { "type": "string" } }
       }
     }
   }
