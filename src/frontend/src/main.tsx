@@ -168,6 +168,12 @@ function CaseSelection() {
               ? 'The selected archive is decrypted in this browser and is not uploaded.'
               : 'Connected sessions require the FastAPI backend to be running.'}
           </p>
+          {source === 'connected' && condition === 'B' && (
+            <p className="local-archive-note" role="note">
+              Condition B sends evidence to the configured AI provider. The default provider is
+              OpenRouter; use only with your team’s approval.
+            </p>
+          )}
         </form>
       </section>
       <section className="panel case-option" aria-labelledby="demo-title">

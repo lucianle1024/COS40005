@@ -28,6 +28,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     application.include_router(
         create_sessions_router(
             database_path or Path(settings.session_database),
+            condition_b_provider=settings.condition_b_provider,
             condition_b_model=settings.condition_b_model,
         )
     )

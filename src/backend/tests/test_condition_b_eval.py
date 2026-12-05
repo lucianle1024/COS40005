@@ -3,6 +3,7 @@
 import json
 import tempfile
 import unittest
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,9 +15,11 @@ from pydantic import ValidationError
 from app.ai.condition_b_eval import (
     AVAILABLE_MODELS,
     OLLAMA_MODELS,
+    OPENROUTER_DEFAULT_MODEL,
     ConditionBModelAnalysis,
     ConditionBResult,
     analyze_condition_b,
+    _generate_openrouter_content,
     _generate_ollama_content,
     main,
     run_interactive_cli,
@@ -25,18 +28,35 @@ from app.ai.condition_b_eval import (
 from app.schemas.scenario import ScenarioInput
 
 
-class StubModels:
-    def __init__(self, response):
-        self.response = response
-        self.request = None
+@dataclass
+class StubResponse:
+    parsed: object | None
+    text: str | None
 
-    def generate_content(self, *, model, contents, config):
+
+class StubModels:
+    def __init__(self, response: StubResponse):
+        self.response = response
+        self.request: dict[str, object] = {}
+
+    def generate_content(
+        self,
+        *,
+        model: str,
+        contents: str,
+        config: dict[str, object],
+    ) -> StubResponse:
         self.request = {
             "model": model,
             "contents": contents,
             "config": config,
         }
         return self.response
+
+
+class StubClient:
+    def __init__(self, models: StubModels):
+        self.models = models
 
 
 class ConditionBEvaluationTests(unittest.TestCase):
@@ -76,18 +96,18 @@ class ConditionBEvaluationTests(unittest.TestCase):
         )
 
     def test_uses_shared_scenario_and_returns_scoreable_metadata(self):
-        models = StubModels(SimpleNamespace(parsed=self.analysis, text=None))
+        models = StubModels(StubResponse(parsed=self.analysis, text=None))
         with patch.dict("os.environ", {"GEMINI_MODEL": "test-model"}, clear=True):
             result = analyze_condition_b(
                 self.scenario,
-                client=SimpleNamespace(models=models),
+                client=StubClient(models),
             )
 
         self.assertEqual(result.scenario_id, "case-demo")
         self.assertEqual(result.scenario_version, "0.1")
         self.assertEqual(result.condition, "B")
         self.assertEqual(result.model, "test-model")
-        self.assertEqual(result.prompt_version, "condition-b-v3")
+        self.assertEqual(result.prompt_version, "condition-b-v4")
         self.assertGreaterEqual(result.run_duration_ms, 0)
         self.assertEqual(
             result.reported_iocs[0].model_dump(),
@@ -104,10 +124,10 @@ class ConditionBEvaluationTests(unittest.TestCase):
         self.assertEqual(models.request["config"]["temperature"], 0.0)
 
     def test_explicit_model_selection_is_used_and_recorded(self):
-        models = StubModels(SimpleNamespace(parsed=self.analysis, text=None))
+        models = StubModels(StubResponse(parsed=self.analysis, text=None))
         result = analyze_condition_b(
             self.scenario,
-            client=SimpleNamespace(models=models),
+            client=StubClient(models),
             model="test-model-selected",
         )
 
@@ -176,6 +196,112 @@ class ConditionBEvaluationTests(unittest.TestCase):
                     "scenario content",
                 )
 
+    def test_openrouter_request_uses_cloud_endpoint_and_restricts_data_collection(self):
+        response_body = json.dumps(
+            {
+                "choices": [
+                    {"message": {"content": self.analysis.model_dump_json()}}
+                ]
+            }
+        ).encode("utf-8")
+        with patch(
+            "app.ai.condition_b_eval.urllib.request.urlopen",
+            return_value=BytesIO(response_body),
+        ) as urlopen:
+            content = _generate_openrouter_content(
+                OPENROUTER_DEFAULT_MODEL,
+                "system prompt",
+                "scenario content",
+                api_key="test-key",
+            )
+
+        self.assertEqual(content, self.analysis.model_dump_json())
+        request = urlopen.call_args.args[0]
+        self.assertEqual(
+            request.full_url,
+            "https://openrouter.ai/api/v1/chat/completions",
+        )
+        self.assertEqual(request.headers["Authorization"], "Bearer test-key")
+        body = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(body["model"], OPENROUTER_DEFAULT_MODEL)
+        self.assertEqual(body["provider"], {"data_collection": "deny"})
+        self.assertEqual(body["messages"][0]["content"], "system prompt")
+        self.assertEqual(body["messages"][1]["content"], "scenario content")
+
+    def test_openrouter_provider_uses_key_and_returns_validated_report(self):
+        with patch.dict(
+            "os.environ",
+            {"OPENROUTER_API_KEY": "test-key"},
+            clear=True,
+        ), patch(
+            "app.ai.condition_b_eval._generate_openrouter_content",
+            return_value=self.analysis.model_dump_json(),
+        ) as generate:
+            result = analyze_condition_b(
+                self.scenario,
+                model=OPENROUTER_DEFAULT_MODEL,
+                provider="openrouter",
+            )
+
+        self.assertEqual(result.model, OPENROUTER_DEFAULT_MODEL)
+        self.assertEqual(result.prompt_version, "condition-b-v4")
+        generate.assert_called_once()
+
+    def test_openrouter_provider_requires_api_key(self):
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "OPENROUTER_API_KEY"):
+                analyze_condition_b(
+                    self.scenario,
+                    model=OPENROUTER_DEFAULT_MODEL,
+                    provider="openrouter",
+                )
+
+    def test_large_scenario_is_analyzed_in_batches_with_exact_citations(self):
+        scenario = ScenarioInput(
+            id="large-case",
+            version="1",
+            title="Large case",
+            evidence=[
+                {"id": "EVENT-1", "type": "log", "text": "a" * 60000},
+                {"id": "EVENT-2", "type": "log", "text": "b" * 60000},
+            ],
+        )
+        first = self.analysis.model_copy(deep=True)
+        second = self.analysis.model_copy(deep=True)
+        first.reported_iocs[0].evidence_ids = ["EVENT-1"]
+        first.timeline[0].evidence_ids = ["EVENT-1"]
+        second.reported_iocs[0].evidence_ids = ["EVENT-2"]
+        second.timeline[0].evidence_ids = ["EVENT-2"]
+        with patch.dict(
+            "os.environ",
+            {"OPENROUTER_API_KEY": "test-key"},
+            clear=True,
+        ), patch(
+            "app.ai.condition_b_eval._generate_openrouter_content",
+            side_effect=[first.model_dump_json(), second.model_dump_json()],
+        ) as generate:
+            result = analyze_condition_b(
+                scenario,
+                model=OPENROUTER_DEFAULT_MODEL,
+                provider="openrouter",
+            )
+
+        self.assertEqual(generate.call_count, 2)
+        self.assertEqual(
+            {
+                evidence_id
+                for ioc in result.reported_iocs
+                for evidence_id in ioc.evidence_ids
+            },
+            {"EVENT-1", "EVENT-2"},
+        )
+        self.assertEqual(
+            {event.evidence_ids[0] for event in result.timeline},
+            {"EVENT-1", "EVENT-2"},
+        )
+        self.assertIn("Batch 1 of 2", result.summary)
+        self.assertIn("Batch 2 of 2", result.summary)
+
     def test_interactive_model_command_selects_model_for_run(self):
         commands = iter(
             ["/model", "2", "/run", "scenario.json", "result.json", "/quit"]
@@ -225,8 +351,8 @@ class ConditionBEvaluationTests(unittest.TestCase):
     def test_rejects_unknown_evidence_references(self):
         invalid_analysis = self.analysis.model_copy(deep=True)
         invalid_analysis.reported_iocs[0].evidence_ids = ["NOT-IN-SCENARIO"]
-        client = SimpleNamespace(
-            models=StubModels(SimpleNamespace(parsed=invalid_analysis, text=None))
+        client = StubClient(
+            StubModels(StubResponse(parsed=invalid_analysis, text=None))
         )
 
         with self.assertRaisesRegex(ValueError, "unknown evidence IDs"):
@@ -248,8 +374,8 @@ class ConditionBEvaluationTests(unittest.TestCase):
         analysis_data["reported_iocs"][0]["evidence_ids"] = ["1"]
         analysis_data["timeline"][0]["evidence_ids"] = ["2"]
         analysis = ConditionBModelAnalysis.model_validate(analysis_data)
-        client = SimpleNamespace(
-            models=StubModels(SimpleNamespace(parsed=analysis, text=None))
+        client = StubClient(
+            StubModels(StubResponse(parsed=analysis, text=None))
         )
 
         result = analyze_condition_b(scenario, client=client)
@@ -271,9 +397,9 @@ class ConditionBEvaluationTests(unittest.TestCase):
         )
         analysis_data = self.analysis.model_dump()
         analysis_data["reported_iocs"][0]["evidence_ids"] = ["2"]
-        client = SimpleNamespace(
-            models=StubModels(
-                SimpleNamespace(
+        client = StubClient(
+            StubModels(
+                StubResponse(
                     parsed=ConditionBModelAnalysis.model_validate(analysis_data),
                     text=None,
                 )
@@ -295,13 +421,13 @@ class ConditionBEvaluationTests(unittest.TestCase):
             }
         )
         analysis = ConditionBModelAnalysis.model_validate(analysis_data)
-        client = SimpleNamespace(
-            models=StubModels(SimpleNamespace(parsed=analysis, text=None))
+        client = StubClient(
+            StubModels(StubResponse(parsed=analysis, text=None))
         )
 
         result = analyze_condition_b(self.scenario, client=client)
 
-        self.assertEqual(result.prompt_version, "condition-b-v3")
+        self.assertEqual(result.prompt_version, "condition-b-v4")
         self.assertEqual(result.reported_iocs[-1].type, "sha1")
 
     def test_rejects_ioc_types_outside_the_scoring_contract(self):
@@ -322,11 +448,11 @@ class ConditionBEvaluationTests(unittest.TestCase):
 
     def test_validates_json_text_when_provider_has_no_parsed_value(self):
         models = StubModels(
-            SimpleNamespace(parsed=None, text=self.analysis.model_dump_json())
+            StubResponse(parsed=None, text=self.analysis.model_dump_json())
         )
         result = analyze_condition_b(
             self.scenario,
-            client=SimpleNamespace(models=models),
+            client=StubClient(models),
         )
 
         self.assertEqual(result.reported_iocs[0].type, "ip")
@@ -337,8 +463,8 @@ class ConditionBEvaluationTests(unittest.TestCase):
                 analyze_condition_b(self.scenario)
 
     def test_rejects_empty_provider_response(self):
-        client = SimpleNamespace(
-            models=StubModels(SimpleNamespace(parsed=None, text=None))
+        client = StubClient(
+            StubModels(StubResponse(parsed=None, text=None))
         )
 
         with self.assertRaisesRegex(ValueError, "no structured response"):
@@ -350,7 +476,7 @@ class ConditionBEvaluationTests(unittest.TestCase):
             scenario_id=self.scenario.id,
             scenario_version=self.scenario.version,
             model="test-model",
-            prompt_version="condition-b-v3",
+            prompt_version="condition-b-v4",
             run_duration_ms=12,
         )
         with tempfile.TemporaryDirectory() as directory:

@@ -11,7 +11,11 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.ai.condition_b_eval import OLLAMA_MODELS, analyze_condition_b
+from app.ai.condition_b_eval import (
+    OLLAMA_MODELS,
+    ConditionBProvider,
+    analyze_condition_b,
+)
 from app.ai.router import get_advice as generate_advice
 from app.db.repositories import Sessions
 from app.domain.rules import InvalidTransition
@@ -113,11 +117,19 @@ class Findings(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
 
 
-def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
-    if condition_b_model not in OLLAMA_MODELS:
+def create_router(
+    database_path: Path,
+    *,
+    condition_b_provider: ConditionBProvider,
+    condition_b_model: str,
+) -> APIRouter:
+    if condition_b_provider == "ollama" and condition_b_model not in OLLAMA_MODELS:
         raise ValueError(
-            "SOC_CONDITION_B_MODEL must be one of the configured local Ollama models."
+            "SOC_CONDITION_B_MODEL must be one of the configured local Ollama models "
+            "when SOC_CONDITION_B_PROVIDER=ollama."
         )
+    if condition_b_provider == "openrouter" and not condition_b_model.strip():
+        raise ValueError("SOC_CONDITION_B_MODEL must contain an OpenRouter model ID.")
     router = APIRouter(prefix="/sessions", tags=["sessions"])
     store = Sessions(database_path)
 
@@ -278,7 +290,11 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
             if session["mode"] != Mode.AI.value or session["status"] != "active":
                 raise HTTPException(409, "Only active AI-only sessions can complete automatically.")
             try:
-                result = analyze_condition_b(load_case(session["case_id"]), model=condition_b_model)
+                result = analyze_condition_b(
+                    load_case(session["case_id"]),
+                    model=condition_b_model,
+                    provider=condition_b_provider,
+                )
             except RuntimeError as error:
                 raise HTTPException(503, f"Condition B model unavailable: {error}") from error
             except ValueError as error:

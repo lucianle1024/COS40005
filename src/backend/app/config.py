@@ -1,4 +1,6 @@
 """Local application settings; environment overrides use SOC_ prefix."""
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -13,4 +15,5 @@ class Settings(BaseSettings):
         "http://localhost:5175",
     ]
     session_database: str = "investigation-sessions.sqlite3"
-    condition_b_model: str = "qwen2.5:3b"
+    condition_b_provider: Literal["openrouter", "ollama"] = "openrouter"
+    condition_b_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"

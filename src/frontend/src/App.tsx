@@ -108,8 +108,8 @@ export default function App({
             <p role="status">
               {connected && initialMode === 'B'
                 ? conditionBDemo
-                  ? 'Running the local AI model on one real Case 1 record. This smoke test is not a full investigation.'
-                  : 'Running the configured local AI model. Analysis may take several minutes...'
+                  ? 'Running the configured AI model on one real Case 1 record. This smoke test is not a full investigation.'
+                  : 'Analyzing Case 1 in batches with the configured AI provider. This may take a long time; keep this tab open.'
                 : connected
                   ? `Opening ${connectedCaseId.replace('_', ' ')} session…`
                   : 'Loading synthetic case records...'}
@@ -290,9 +290,9 @@ export default function App({
       >
         {connected ? (
           <p>
-            Case 1 uses server-backed sessions and findings. Mode B runs a local Ollama model and
-            saves its structured report. Mode C shows fixed-rule advice. Reviews are kept while this
-            workspace is open.
+            Case 1 uses server-backed sessions and findings. Mode B runs the configured AI provider
+            and saves its structured report. Mode C shows fixed-rule advice. Reviews are kept while
+            this workspace is open.
           </p>
         ) : data?.provenance === 'local-archive' ? (
           <div className="about-copy">

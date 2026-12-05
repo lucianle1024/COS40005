@@ -44,6 +44,7 @@ type ConditionBResult = {
   }[];
   recommended_actions: string[];
 };
+const CONDITION_B_TIMEOUT_MS = 14_400_000;
 type AdviceResponse = Omit<AdviceItem, 'evidenceIds'> & { evidence_ids: string[] };
 type AdviceEnvelope = {
   claims: AdviceResponse[];
@@ -146,7 +147,11 @@ export async function openConnectedCase(caseId: string, mode: Mode) {
   });
   if (mode === 'B' && session.status === 'active') {
     try {
-      session = await request<Session>('/sessions/' + session.id + '/complete-ai', {}, 360000);
+      session = await request<Session>(
+        '/sessions/' + session.id + '/complete-ai',
+        {},
+        CONDITION_B_TIMEOUT_MS,
+      );
     } catch (error) {
       const current = await request<Session>('/sessions/' + session.id);
       if (current.status === 'finalised') {
@@ -157,7 +162,11 @@ export async function openConnectedCase(caseId: string, mode: Mode) {
         current.mode === 'B' &&
         current.status === 'active'
       ) {
-        session = await request<Session>('/sessions/' + session.id + '/complete-ai', {}, 360000);
+        session = await request<Session>(
+          '/sessions/' + session.id + '/complete-ai',
+          {},
+          CONDITION_B_TIMEOUT_MS,
+        );
       } else {
         throw error;
       }
