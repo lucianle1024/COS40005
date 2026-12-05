@@ -146,10 +146,23 @@ class ConditionBEvaluationTests(unittest.TestCase):
         self.assertEqual(body["model"], OLLAMA_MODELS[0])
         self.assertEqual(body["messages"][0]["content"], "system prompt")
         self.assertEqual(body["messages"][1]["content"], "scenario content")
+        self.assertEqual(body["options"]["num_ctx"], 32768)
         self.assertEqual(
             body["format"],
             ConditionBModelAnalysis.model_json_schema(),
         )
+
+    def test_ollama_timeout_is_reported_as_model_unavailable(self):
+        with patch(
+            "app.ai.condition_b_eval.urllib.request.urlopen",
+            side_effect=TimeoutError(),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "did not respond within 300 seconds"):
+                _generate_ollama_content(
+                    OLLAMA_MODELS[0],
+                    "system prompt",
+                    "scenario content",
+                )
 
     def test_ollama_connection_error_explains_local_service_requirement(self):
         with patch(

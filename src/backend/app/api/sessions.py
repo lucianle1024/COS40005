@@ -1,6 +1,7 @@
 """Open case sessions and persist draft or final findings."""
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from threading import Lock
@@ -20,6 +21,8 @@ from app.schemas.scenario import AdviceClaim, ScenarioInput
 REPO_ROOT = Path(__file__).resolve().parents[4]
 CASE_ID = "case_01"
 CASE_VERSION = "1.0"
+CASE_B_DEMO_ID = "case_01_b_demo"
+CASE_B_DEMO_VERSION = "demo-1"
 CASE_PATH = Path(
     os.environ.get(
         "CASE_PATH",
@@ -34,6 +37,13 @@ CASE_CATALOG = {
         "evidence_path": CASE_PATH,
         "archive_path": CASE_ARCHIVE_PATH,
         "evidence_file": "case_01_evidence.json",
+    },
+    CASE_B_DEMO_ID: {
+        "title": "Case 1 Condition B smoke test (one record)",
+        "evidence_path": CASE_PATH,
+        "archive_path": CASE_ARCHIVE_PATH,
+        "evidence_file": "case_01_evidence.json",
+        "evidence_limit": 1,
     },
     "case_02": {
         "title": "Suspicious Active Directory Activity",
@@ -50,6 +60,40 @@ CASE_CATALOG = {
 }
 _condition_b_locks = {}
 _condition_b_locks_guard = Lock()
+
+
+def _seven_zip_executable() -> str:
+    configured_path = os.environ.get("CASE_7Z_PATH")
+    if configured_path:
+        executable = shutil.which(configured_path)
+        if executable:
+            return executable
+        if Path(configured_path).is_file():
+            return configured_path
+        raise FileNotFoundError(
+            f"CASE_7Z_PATH does not point to a 7-Zip executable: {configured_path}"
+        )
+
+    for command in ("7z", "7zz", "7za"):
+        executable = shutil.which(command)
+        if executable:
+            return executable
+
+    install_roots = (
+        os.environ.get("ProgramFiles"),
+        os.environ.get("ProgramFiles(x86)"),
+        r"C:\Program Files",
+        r"C:\Program Files (x86)",
+    )
+    for install_root in install_roots:
+        if install_root:
+            executable_path = Path(install_root) / "7-Zip" / "7z.exe"
+            if executable_path.is_file():
+                return str(executable_path)
+
+    raise FileNotFoundError(
+        "7-Zip executable not found. Add it to PATH or set CASE_7Z_PATH."
+    )
 
 
 def _condition_b_lock(session_id: str):
@@ -81,15 +125,16 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
         case_info = CASE_CATALOG.get(case_id)
         if case_info is None:
             raise HTTPException(404, "Case not found.")
-        evidence_path = CASE_PATH if case_id == "case_01" else case_info["evidence_path"]
-        archive_path = CASE_ARCHIVE_PATH if case_id == "case_01" else case_info["archive_path"]
+        is_case_one = case_id in {CASE_ID, CASE_B_DEMO_ID}
+        evidence_path = CASE_PATH if is_case_one else case_info["evidence_path"]
+        archive_path = CASE_ARCHIVE_PATH if is_case_one else case_info["archive_path"]
         try:
             if evidence_path.is_file():
                 contents = evidence_path.read_text(encoding="utf-8-sig")
             elif archive_path.is_file():
                 result = subprocess.run(
                     [
-                        "7z",
+                        _seven_zip_executable(),
                         "x",
                         "-so",
                         f"-p{CASE_ARCHIVE_PASSWORD}",
@@ -103,10 +148,16 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
                 contents = result.stdout.decode("utf-8-sig")
             else:
                 raise FileNotFoundError(f"{case_id} evidence JSON and archive are both missing.")
+        except FileNotFoundError as error:
+            raise HTTPException(
+                503,
+                f"{case_id} evidence is unavailable: {error}",
+            ) from error
         except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as error:
             raise HTTPException(
                 503,
-                f"{case_id} evidence is unavailable. Check the evidence archive, password, and 7-Zip installation.",
+                f"{case_id} evidence is unavailable. Check the evidence archive, "
+                f"password, and 7-Zip installation. {error}",
             ) from error
         try:
             records = json.loads(contents)
@@ -118,8 +169,13 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
             records = records["events"]
         if not isinstance(records, list) or not all(isinstance(record, dict) for record in records):
             raise HTTPException(503, f"{case_id} evidence must contain a JSON event array.")
+        evidence_limit = case_info.get("evidence_limit")
+        if evidence_limit is not None:
+            records = records[:evidence_limit]
         return ScenarioInput(
-            id=case_id, version=CASE_VERSION, title=case_info["title"],
+            id=case_id,
+            version=CASE_B_DEMO_VERSION if case_id == CASE_B_DEMO_ID else CASE_VERSION,
+            title=case_info["title"],
             evidence=[
                 {
                     "id": str(record.get("EvidenceID") or f"EVENT-{index}"),
@@ -134,14 +190,25 @@ def create_router(database_path: Path, *, condition_b_model: str) -> APIRouter:
     def get_case_one():
         return load_case("case_01")
 
+    @router.get("/case-01-b-demo")
+    def get_case_one_b_demo():
+        return load_case(CASE_B_DEMO_ID)
+
     @router.get("/cases/{case_id}")
     def get_case(case_id: str):
         return load_case(case_id)
 
     @router.post("", status_code=201)
     def open_case(request: OpenSession):
-        if request.case_id not in CASE_CATALOG or request.case_version != CASE_VERSION:
+        expected_version = (
+            CASE_B_DEMO_VERSION
+            if request.case_id == CASE_B_DEMO_ID
+            else CASE_VERSION
+        )
+        if request.case_id not in CASE_CATALOG or request.case_version != expected_version:
             raise HTTPException(404, "Case version not found.")
+        if request.case_id == CASE_B_DEMO_ID and request.mode is not Mode.AI:
+            raise HTTPException(400, "The Condition B smoke test is available in AI-only mode.")
         return store.open(request.case_id, request.case_version, request.mode, request.attempt_key)
 
     @router.get("/{session_id}")

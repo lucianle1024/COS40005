@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { loadDemoCase } from './api/demo-provider';
 import type { InvestigationCase } from './api/generated';
+import { createDraft } from './state/investigation';
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -308,6 +309,37 @@ describe('investigation workspace', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'A suspicious invoice' })).toBeVisible(),
     );
+  });
+  it('labels the connected Condition B smoke test as one-record demo output', async () => {
+    const original = await loadDemoCase('case-01');
+    const data: InvestigationCase = {
+      ...original,
+      id: 'case_01_b_demo',
+      title: 'Case 1 Condition B smoke test (one record)',
+      evidence: original.evidence.slice(0, 1),
+    };
+    const draft = createDraft(data, 'ai');
+    draft.status = 'finalised';
+
+    render(
+      <App
+        connectedCaseId="case_01_b_demo"
+        initialMode="B"
+        loadConnectedCase={async () => ({
+          data,
+          draft,
+          hasFindings: true,
+          startedAt: '2026-12-04T00:00:00Z',
+          save: async (nextDraft) => nextDraft,
+        })}
+      />,
+    );
+
+    expect(await screen.findByRole('note')).toHaveTextContent(
+      'only one Case 1 record was analyzed',
+    );
+    expect(screen.getByText('Condition B one-record smoke test')).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('Finalised on server');
   });
   it('surfaces local Condition B failures instead of hiding the backend error', async () => {
     render(

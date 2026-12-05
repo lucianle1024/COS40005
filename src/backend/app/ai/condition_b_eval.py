@@ -25,6 +25,8 @@ AVAILABLE_MODELS = (
     *OLLAMA_MODELS,
 )
 PROMPT_VERSION = "condition-b-v3"
+OLLAMA_CONTEXT_SIZE = 32768
+OLLAMA_REQUEST_TIMEOUT_SECONDS = 300
 
 IocType = Literal["ip", "domain", "md5", "sha1", "sha256"]
 Confidence = Literal["High", "Medium", "Low"]
@@ -104,7 +106,10 @@ def _generate_ollama_content(
         ],
         "stream": False,
         "format": schema.model_json_schema(),
-        "options": {"temperature": 0},
+        "options": {
+            "temperature": 0,
+            "num_ctx": OLLAMA_CONTEXT_SIZE,
+        },
     }
     request = urllib.request.Request(
         f"{host}/api/chat",
@@ -114,12 +119,20 @@ def _generate_ollama_content(
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=300) as response:
+        with urllib.request.urlopen(
+            request,
+            timeout=OLLAMA_REQUEST_TIMEOUT_SECONDS,
+        ) as response:
             response_data = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         error_body = error.read().decode("utf-8", errors="replace")
         raise RuntimeError(
             f"Ollama request failed with HTTP {error.code}: {error_body}"
+        ) from error
+    except TimeoutError as error:
+        raise RuntimeError(
+            f"Ollama did not respond within {OLLAMA_REQUEST_TIMEOUT_SECONDS} seconds. "
+            "Try a smaller model or a smaller evidence set."
         ) from error
     except urllib.error.URLError as error:
         raise RuntimeError(

@@ -64,6 +64,7 @@ export default function App({
     cancelFinalisation,
   } = useInvestigation(activeLoader, loadConnectedCase);
   const connected = Boolean(loadConnectedCase);
+  const conditionBDemo = connected && connectedCaseId === 'case_01_b_demo';
   const [about, setAbout] = useState(false);
   const [brief, setBrief] = useState(false);
   function inspect(id: string) {
@@ -106,7 +107,9 @@ export default function App({
             <h1>Opening the workspace</h1>
             <p role="status">
               {connected && initialMode === 'B'
-                ? 'Running the configured local AI model. Analysis may take several minutes...'
+                ? conditionBDemo
+                  ? 'Running the local AI model on one real Case 1 record. This smoke test is not a full investigation.'
+                  : 'Running the configured local AI model. Analysis may take several minutes...'
                 : connected
                   ? `Opening ${connectedCaseId.replace('_', ' ')} session…`
                   : 'Loading synthetic case records...'}
@@ -130,7 +133,9 @@ export default function App({
               <div>
                 <span className="badge badge-neutral">
                   {connected
-                    ? `${data.id.replace('_', ' ')} session`
+                    ? conditionBDemo
+                      ? 'Condition B one-record smoke test'
+                      : `${data.id.replace('_', ' ')} session`
                     : data.provenance === 'local-archive'
                       ? 'Local Case 1 archive'
                       : 'Frontend demo'}
@@ -142,6 +147,12 @@ export default function App({
                   </span>
                 )}
               </div>
+              {conditionBDemo && (
+                <p className="notice notice-info" role="note">
+                  Development smoke test: only one Case 1 record was analyzed. This output is not a
+                  complete investigation or a research result.
+                </p>
+              )}
               {!connected && data.provenance !== 'local-archive' && <BackendConnection />}
               {draft.mode === 'ai' && (
                 <span className="save-status" role="status">
