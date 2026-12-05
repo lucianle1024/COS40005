@@ -164,7 +164,20 @@ validation; it excludes process startup, input loading, and client
 construction. The team must approve this measurement boundary before comparing
 it with human trial timings.
 
+<<<<<<< Updated upstream
 The frontend does not send these events yet. This remains **storage-only**. SCRUM-102 has been merged; API and UI integration are still pending. The existing Condition B result remains in `investigation_sessions.findings`. Do not use these draft timestamps as final study outcomes.
+=======
+The current prompt/schema is `condition-b-v3` and accepts `ip`, `domain`,
+`md5`, `sha1`, and `sha256` IOC types. A model selection is fixed server-side
+for Mode B to keep runs comparable; participants cannot choose a model.
+`run_duration_ms` measures from immediately before the provider request
+through structured-response and evidence-reference validation; it excludes
+process startup, input loading, and client construction. The team must approve
+the case, scoring, prompt, and timing contracts before using outputs as study
+results.
+
+The frontend does not send the draft telemetry events yet. Telemetry capture remains **storage-only**; SCRUM-102 API/UI integration is pending. The structured Condition B result is stored in `investigation_sessions.findings`. Do not use draft telemetry timestamps as final study outcomes.
+>>>>>>> Stashed changes
 
 To run the focused telemetry storage and contract tests:
 

@@ -1,4 +1,5 @@
 """Open Case 1 sessions and persist draft or final findings."""
+import json
 import os
 from pathlib import Path
 from typing import Literal
@@ -41,12 +42,24 @@ def create_router(database_path: Path) -> APIRouter:
     store = Sessions(database_path)
 
     def load_case() -> ScenarioInput:
+        contents = CASE_PATH.read_text(encoding="utf-8-sig")
+        try:
+            records = json.loads(contents)
+        except json.JSONDecodeError:
+            records = [
+                json.loads(line) for line in contents.splitlines() if line.strip()
+            ]
+        if not isinstance(records, list):
+            records = [records]
         return ScenarioInput(
             id=CASE_ID, version=CASE_VERSION, title="Endpoint Script Execution Alert",
             evidence=[
-                {"id": f"EVENT-{index}", "type": "windows-event", "text": line}
-                for index, line in enumerate(CASE_PATH.read_text(encoding="utf-8-sig").splitlines(), 1)
-                if line.strip()
+                {
+                    "id": f"EVENT-{index}",
+                    "type": "windows-event",
+                    "text": json.dumps(record),
+                }
+                for index, record in enumerate(records, 1)
             ],
         )
 
@@ -100,9 +113,36 @@ def create_router(database_path: Path) -> APIRouter:
 
     @router.post("/{session_id}/complete-ai")
     def complete_ai(session_id: str):
+<<<<<<< Updated upstream
         session = get_session(session_id)
         if session["mode"] != Mode.AI.value or session["status"] != "active":
             raise HTTPException(409, "Only active AI-only sessions can complete automatically.")
         return apply(session_id, Action.COMPLETE_AI, label_case(load_case()).model_dump())
+=======
+        condition_b_lock = _condition_b_lock(session_id)
+        acquired = condition_b_lock.acquire(blocking=False)
+        if not acquired:
+            with condition_b_lock:
+                session = get_session(session_id)
+                if session["status"] == "finalised":
+                    return session
+                raise HTTPException(
+                    409,
+                    "Condition B completion is already in progress for this session.",
+                )
+        try:
+            session = get_session(session_id)
+            if session["mode"] != Mode.AI.value or session["status"] != "active":
+                raise HTTPException(409, "Only active AI-only sessions can complete automatically.")
+            try:
+                result = analyze_condition_b(load_case(), model=condition_b_model)
+            except RuntimeError as error:
+                raise HTTPException(503, f"Condition B model unavailable: {error}") from error
+            except ValueError as error:
+                raise HTTPException(502, f"Condition B returned an invalid report: {error}") from error
+            return apply(session_id, Action.COMPLETE_AI, result.model_dump())
+        finally:
+            condition_b_lock.release()
+>>>>>>> Stashed changes
 
     return router
