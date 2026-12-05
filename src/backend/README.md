@@ -2,9 +2,10 @@
 
 
 The backend includes a deterministic fixed-rule `POST /investigate` prototype,
-Case 1 session routes for Conditions A/B/C, and a local Ollama-backed model
-runner for Condition B. Research scoring and participant study contracts
-remain under review.
+session routes for Conditions A/B/C, and a configurable AI provider for
+Condition B. The connected app defaults to OpenRouter; the standalone
+evaluation CLI also supports local Ollama and Gemini. Research scoring and
+participant study contracts remain under review.
 
 
 ## Python environment
@@ -62,7 +63,7 @@ In Swagger, expand **POST /investigate**, click **Try it out**, enter a JSON req
 }
 ```
 
-`POST /investigate` is a deterministic fixed-rule prototype, not the LLM Condition B baseline. Connected sessions support all three repository cases. Condition B runs the configured local Ollama model through `POST /sessions/{session_id}/complete-ai`; Condition C uses the configured advice provider. Case 3's researcher-only truth and experimental advice files are never loaded by these session routes.
+`POST /investigate` is a deterministic fixed-rule prototype, not the LLM Condition B baseline. Connected sessions support all three repository cases. Condition B runs the configured AI provider through `POST /sessions/{session_id}/complete-ai`; the default OpenRouter provider sends evidence to OpenRouter in bounded sequential batches. Condition C uses the configured advice provider. Case 3's researcher-only truth and experimental advice files are never loaded by these session routes.
 
 ## Session conditions
 
@@ -76,12 +77,12 @@ The session API provides these behaviors:
 - `GET /sessions/case-01-b-demo` serves a separately identified, one-record Case 1 smoke-test scenario. It can only be opened in AI-only mode and must not be used as a full investigation or research result.
 - `POST /sessions` opens an attempt and records its start time. Repeating the same attempt key, case version, and mode resumes that attempt.
 - `GET /sessions/{id}` returns saved state. Draft and finalise routes save human findings. Finalisation requires reasoning and a case citation; subsequent writes return a conflict.
-- `POST /sessions/{id}/complete-ai` runs the configured local Ollama model for an active AI-only session and saves its structured Condition B report. `POST /investigate` remains a separate fixed-rule prototype.
+- `POST /sessions/{id}/complete-ai` runs the configured Condition B provider for an active AI-only session and saves its structured report. `POST /investigate` remains a separate fixed-rule prototype.
 - In Condition C, `GET /sessions/{session_id}/advice` serves advice for that session's selected case. This route is limited to Human + AI sessions. Individual review decisions are held in the React workspace.
 
 This is a local development build. Participant access control and telemetry are outside this increment. Automated tests prove code-level support for the behaviors they exercise, but do not measure participant performance or establish research outcomes. Participant testing requires session records and telemetry so that participant actions and investigation outcomes can be analyzed using the evaluation metrics.
 
-`SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. `SOC_CONDITION_B_MODEL` selects the local Ollama model for Mode B and defaults to `qwen2.5:3b`. Supported values are `qwen2.5:3b`, `llama3.2:3b`, `mistral:7b`, and `deepseek-r1:7b`; the backend rejects hosted model IDs for this route. Use the one-record Case 1 B smoke test to check the connected model flow; it does not replace full-case analysis. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
+`SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. The connected app defaults to `SOC_CONDITION_B_PROVIDER=openrouter` and `SOC_CONDITION_B_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free`; set `OPENROUTER_API_KEY` in the backend process environment before using this provider. Never put the key in frontend configuration or commit it. The model ID is configurable and is a project default, not a team-approved model selection. OpenRouter free-model availability and rate limits can change, and a provider failure may require restarting the analysis. For local Ollama development, set `SOC_CONDITION_B_PROVIDER=ollama` and choose one of `qwen2.5:3b`, `llama3.2:3b`, `mistral:7b`, or `deepseek-r1:7b` in `SOC_CONDITION_B_MODEL`. Condition B evidence is sent to the configured provider; obtain team approval before using real case data with a cloud provider. Use the one-record Case 1 B smoke test to check the connected flow; it does not replace full-case analysis. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
 
 ## Run backend tests
 
@@ -142,22 +143,23 @@ contains Gemini `gemini-3.5-flash-lite` and four local Ollama models:
 `qwen2.5:3b`, `llama3.2:3b`, `mistral:7b`, and `deepseek-r1:7b`.
 
 Install and start [Ollama](https://ollama.com/download), then download the
-selected local model. For the default:
+selected local model. For the default local option:
 
 ```powershell
 ollama pull qwen2.5:3b
 ```
 
 Ollama's local API defaults to `http://127.0.0.1:11434`; set `OLLAMA_HOST` if
-using another address. Mode B sends scenarios only to the configured local
-Ollama service and does not require a Gemini key or make a hosted API call.
-Model downloads use local disk space and hardware. The CLI can still select
-Gemini explicitly with `--model`; that sends data to Google's API and requires
-`GEMINI_API_KEY` or `GOOGLE_API_KEY`.
+using another address. The standalone CLI defaults to Gemini; selecting one of
+the Ollama models uses local disk space and hardware. Gemini sends data to
+Google's API and requires `GEMINI_API_KEY` or `GOOGLE_API_KEY`. The connected
+app's OpenRouter configuration is separate from the CLI model menu.
 
-The current prompt/schema is `condition-b-v3` and accepts `ip`, `domain`,
-`md5`, `sha1`, and `sha256` IOC types. A model selection is fixed server-side
-for Mode B to keep runs comparable; participants cannot choose a model.
+The current prompt/schema is `condition-b-v4` and accepts `ip`, `domain`,
+`md5`, `sha1`, and `sha256` IOC types. The connected app batches large evidence
+sets at 100,000 serialized characters per batch. A model selection is fixed
+server-side for Mode B to keep runs comparable; participants cannot choose a
+model.
 `run_duration_ms` measures from immediately before the provider request
 through structured-response and evidence-reference validation; it excludes
 process startup, input loading, and client construction. The team must approve

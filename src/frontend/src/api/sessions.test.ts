@@ -5,8 +5,8 @@ const report = {
   scenario_id: 'case_01',
   scenario_version: '1.0',
   condition: 'B',
-  model: 'qwen2.5:3b',
-  prompt_version: 'condition-b-v3',
+  model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+  prompt_version: 'condition-b-v4',
   run_duration_ms: 13292,
   summary: 'Synthetic model summary.',
   reported_iocs: [
@@ -53,7 +53,7 @@ describe('connected Condition B session loading', () => {
     vi.unstubAllGlobals();
   });
 
-  it('runs the local model, maps its structured report, and allows time for inference', async () => {
+  it('runs the configured cloud model, maps its structured report, and allows time for inference', async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
     vi.stubGlobal(
       'fetch',
@@ -101,8 +101,8 @@ describe('connected Condition B session loading', () => {
     const result = await openCaseOne('B');
 
     expect(result.data.conditionBReport).toEqual({
-      model: 'qwen2.5:3b',
-      promptVersion: 'condition-b-v3',
+      model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+      promptVersion: 'condition-b-v4',
       runDurationMs: 13292,
       summary: 'Synthetic model summary.',
       reportedIocs: [
@@ -126,7 +126,7 @@ describe('connected Condition B session loading', () => {
     expect(result.draft.mode).toBe('ai');
     expect(result.draft.status).toBe('finalised');
     expect(calls.map((call) => call.url)).toHaveLength(3);
-    expect(timeout).toHaveBeenCalledWith(360000);
+    expect(timeout).toHaveBeenCalledWith(14400000);
   });
 
   it('retries an active AI session after another completion attempt conflicts', async () => {

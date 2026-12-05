@@ -11,9 +11,11 @@ from typing import Callable, Literal, Protocol
 
 from pydantic import BaseModel, Field
 
-from app.schemas.scenario import ScenarioInput
+from app.schemas.scenario import EvidenceRecord, ScenarioInput
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
+OPENROUTER_DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OLLAMA_MODELS = (
     "qwen2.5:3b",
     "llama3.2:3b",
@@ -24,9 +26,11 @@ AVAILABLE_MODELS = (
     DEFAULT_MODEL,
     *OLLAMA_MODELS,
 )
-PROMPT_VERSION = "condition-b-v3"
+PROMPT_VERSION = "condition-b-v4"
 OLLAMA_CONTEXT_SIZE = 32768
-OLLAMA_REQUEST_TIMEOUT_SECONDS = 300
+PROVIDER_REQUEST_TIMEOUT_SECONDS = 300
+MAX_EVIDENCE_CHARS_PER_BATCH = 100000
+ConditionBProvider = Literal["openrouter", "ollama", "gemini"]
 
 IocType = Literal["ip", "domain", "md5", "sha1", "sha256"]
 Confidence = Literal["High", "Medium", "Low"]
@@ -121,7 +125,7 @@ def _generate_ollama_content(
     try:
         with urllib.request.urlopen(
             request,
-            timeout=OLLAMA_REQUEST_TIMEOUT_SECONDS,
+            timeout=PROVIDER_REQUEST_TIMEOUT_SECONDS,
         ) as response:
             response_data = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
@@ -131,7 +135,7 @@ def _generate_ollama_content(
         ) from error
     except TimeoutError as error:
         raise RuntimeError(
-            f"Ollama did not respond within {OLLAMA_REQUEST_TIMEOUT_SECONDS} seconds. "
+            f"Ollama did not respond within {PROVIDER_REQUEST_TIMEOUT_SECONDS} seconds. "
             "Try a smaller model or a smaller evidence set."
         ) from error
     except urllib.error.URLError as error:
@@ -147,16 +151,79 @@ def _generate_ollama_content(
     return message["content"]
 
 
+def _generate_openrouter_content(
+    model: str,
+    system_prompt: str,
+    contents: str,
+    *,
+    api_key: str,
+) -> str:
+    request_body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": contents},
+        ],
+        "temperature": 0,
+        "stream": False,
+        "provider": {"data_collection": "deny"},
+    }
+    request = urllib.request.Request(
+        OPENROUTER_URL,
+        data=json.dumps(request_body).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "X-OpenRouter-Title": "COS40005 Security Investigation",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(
+            request,
+            timeout=PROVIDER_REQUEST_TIMEOUT_SECONDS,
+        ) as response:
+            response_data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        error_body = error.read().decode("utf-8", errors="replace")
+        raise RuntimeError(
+            f"OpenRouter request failed with HTTP {error.code}: {error_body}"
+        ) from error
+    except TimeoutError as error:
+        raise RuntimeError(
+            f"OpenRouter did not respond within {PROVIDER_REQUEST_TIMEOUT_SECONDS} seconds."
+        ) from error
+    except urllib.error.URLError as error:
+        raise RuntimeError(f"Cannot connect to OpenRouter: {error.reason}") from error
+
+    if not isinstance(response_data, dict):
+        raise ValueError("OpenRouter returned an invalid response object.")
+    choices = response_data.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise ValueError("OpenRouter response did not contain a completion choice.")
+    message = choices[0].get("message")
+    if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+        raise ValueError("OpenRouter response did not contain message content.")
+    return message["content"]
+
+
 def _validate_evidence_references(
     analysis: ConditionBModelAnalysis,
     scenario: ScenarioInput,
+    *,
+    allow_ordinal_aliases: bool = True,
 ) -> None:
     evidence_ids = {record.id for record in scenario.evidence}
-    ordinal_aliases = {
-        str(index): record.id
-        for index, record in enumerate(scenario.evidence, start=1)
-        if record.id == f"EVENT-{index}"
-    }
+    ordinal_aliases = (
+        {
+            str(index): record.id
+            for index, record in enumerate(scenario.evidence, start=1)
+            if record.id == f"EVENT-{index}"
+        }
+        if allow_ordinal_aliases
+        else {}
+    )
 
     def canonical_id(evidence_id: str) -> str:
         if evidence_id in evidence_ids:
@@ -190,15 +257,45 @@ def _validate_evidence_references(
         )
 
 
-def analyze_condition_b(
+def _scenario_batches(scenario: ScenarioInput) -> list[ScenarioInput]:
+    records_by_batch: list[list[EvidenceRecord]] = []
+    records: list[EvidenceRecord] = []
+    batch_chars = 0
+    for record in scenario.evidence:
+        record_chars = len(record.model_dump_json())
+        if record_chars > MAX_EVIDENCE_CHARS_PER_BATCH:
+            raise ValueError(
+                f"Evidence record {record.id} exceeds the Condition B batch size limit."
+            )
+        if records and batch_chars + record_chars > MAX_EVIDENCE_CHARS_PER_BATCH:
+            records_by_batch.append(records)
+            records = []
+            batch_chars = 0
+        records.append(record)
+        batch_chars += record_chars
+    if records:
+        records_by_batch.append(records)
+
+    return [
+        ScenarioInput(
+            id=scenario.id,
+            version=scenario.version,
+            title=scenario.title,
+            evidence=batch,
+        )
+        for batch in records_by_batch
+    ]
+
+
+def _analyze_batch(
     scenario: ScenarioInput,
     *,
-    client: ConditionBClient | None = None,
-    model: str | None = None,
-) -> ConditionBResult:
-    """Analyze the shared scenario input and return a scoreable AI-only result."""
-    selected_model = model or os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
-
+    model: str,
+    provider: ConditionBProvider,
+    client: ConditionBClient | None,
+    batch_number: int,
+    batch_count: int,
+) -> ConditionBModelAnalysis:
     system_prompt = (
         "You are an autonomous security incident analyst for an AI-only baseline. "
         "Analyze every supplied evidence record without human intervention. "
@@ -215,20 +312,116 @@ def analyze_condition_b(
         ensure_ascii=True,
     )
     contents = (
-        "Analyze this scenario and its evidence. Cite only exact strings from "
+        f"Analyze evidence batch {batch_number} of {batch_count}. Analyze every "
+        "record in this batch, but do not make claims about records outside it. "
+        "Cite only exact strings from "
         f"this allowed evidence ID list: {allowed_evidence_ids}\n"
-        "Return the requested structured analysis only:\n"
+        "Return one JSON object matching this schema, with no markdown or extra text:\n"
+        f"{json.dumps(ConditionBModelAnalysis.model_json_schema())}\n"
         + scenario.model_dump_json()
     )
-    if selected_model in OLLAMA_MODELS:
-        started_at = time.perf_counter()
+
+    if provider == "openrouter":
+        api_key = os.environ.get("OPENROUTER_API_KEY")
+        if not api_key:
+            raise RuntimeError(
+                "Set OPENROUTER_API_KEY in the backend environment before running Condition B."
+            )
+        response_text = _generate_openrouter_content(
+            model,
+            system_prompt,
+            contents,
+            api_key=api_key,
+        )
+        analysis = ConditionBModelAnalysis.model_validate_json(response_text)
+    elif provider == "ollama":
         response_text = _generate_ollama_content(
-            selected_model,
+            model,
             system_prompt,
             contents,
         )
         analysis = ConditionBModelAnalysis.model_validate_json(response_text)
     else:
+        if client is None:
+            raise ValueError("Condition B model client is required for Gemini.")
+
+        config: dict[str, object] = {
+            "system_instruction": system_prompt,
+            "temperature": 0.0,
+            "response_mime_type": "application/json",
+            "response_schema": ConditionBModelAnalysis,
+        }
+        response = client.models.generate_content(
+            model=model,
+            contents=contents,
+            config=config,
+        )
+        if response.parsed is not None:
+            analysis = ConditionBModelAnalysis.model_validate(response.parsed)
+        elif response.text:
+            analysis = ConditionBModelAnalysis.model_validate_json(response.text)
+        else:
+            raise ValueError("Condition B provider returned no structured response.")
+
+    _validate_evidence_references(
+        analysis,
+        scenario,
+        allow_ordinal_aliases=batch_count == 1,
+    )
+    return analysis
+
+
+def _combine_batches(
+    analyses: list[ConditionBModelAnalysis],
+) -> ConditionBModelAnalysis:
+    if len(analyses) == 1:
+        return analyses[0]
+
+    iocs: dict[tuple[str, str, str], IndicatorOfCompromise] = {}
+    for analysis in analyses:
+        for ioc in analysis.reported_iocs:
+            key = (ioc.type, ioc.value.casefold(), ioc.confidence)
+            existing = iocs.get(key)
+            if existing is None:
+                iocs[key] = ioc
+            else:
+                existing.evidence_ids = list(
+                    dict.fromkeys([*existing.evidence_ids, *ioc.evidence_ids])
+                )
+
+    return ConditionBModelAnalysis(
+        summary="\n\n".join(
+            f"Batch {index} of {len(analyses)}: {analysis.summary}"
+            for index, analysis in enumerate(analyses, start=1)
+        ),
+        reported_iocs=list(iocs.values()),
+        timeline=[event for analysis in analyses for event in analysis.timeline],
+        recommended_actions=list(
+            dict.fromkeys(
+                action
+                for analysis in analyses
+                for action in analysis.recommended_actions
+            )
+        ),
+    )
+
+
+def analyze_condition_b(
+    scenario: ScenarioInput,
+    *,
+    client: ConditionBClient | None = None,
+    model: str | None = None,
+    provider: ConditionBProvider | None = None,
+) -> ConditionBResult:
+    """Analyze the shared scenario input and return a scoreable AI-only result."""
+    selected_model = model or os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
+    selected_provider = provider or (
+        "ollama" if selected_model in OLLAMA_MODELS else "gemini"
+    )
+    if selected_provider == "ollama" and selected_model not in OLLAMA_MODELS:
+        raise ValueError("Condition B Ollama provider requires a supported local model.")
+
+    if selected_provider == "gemini":
         api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if client is None:
             if not api_key:
@@ -238,28 +431,23 @@ def analyze_condition_b(
             active_client = _create_client(api_key)
         else:
             active_client = client
+    else:
+        active_client = None
 
-        config: dict[str, object] = {
-            "system_instruction": system_prompt,
-            "temperature": 0.0,
-            "response_mime_type": "application/json",
-            "response_schema": ConditionBModelAnalysis,
-        }
-        started_at = time.perf_counter()
-        response = active_client.models.generate_content(
+    started_at = time.perf_counter()
+    batches = _scenario_batches(scenario)
+    analyses = [
+        _analyze_batch(
+            batch,
             model=selected_model,
-            contents=contents,
-            config=config,
+            provider=selected_provider,
+            client=active_client,
+            batch_number=index,
+            batch_count=len(batches),
         )
-
-        if response.parsed is not None:
-            analysis = ConditionBModelAnalysis.model_validate(response.parsed)
-        elif response.text:
-            analysis = ConditionBModelAnalysis.model_validate_json(response.text)
-        else:
-            raise ValueError("Condition B provider returned no structured response.")
-
-    _validate_evidence_references(analysis, scenario)
+        for index, batch in enumerate(batches, start=1)
+    ]
+    analysis = _combine_batches(analyses)
     run_duration_ms = int((time.perf_counter() - started_at) * 1000)
     return ConditionBResult(
         **analysis.model_dump(),
