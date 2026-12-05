@@ -57,6 +57,16 @@ type Session = {
   findings: Findings | Assessment | ConditionBResult | null;
 };
 
+class SessionConflictError extends Error {
+  constructor(
+    readonly detail: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'SessionConflictError';
+  }
+}
+
 const workflow: Record<Mode, WorkflowMode> = { A: 'human', B: 'ai', C: 'combined' };
 
 async function request<T>(path: string, body?: object, timeoutMs = 10000): Promise<T> {
@@ -74,8 +84,14 @@ async function request<T>(path: string, body?: object, timeoutMs = 10000): Promi
     if (!response.ok) {
       const error = await response.json().catch(() => null);
       if (response.status === 409) {
-        throw new Error(
-          'The session has changed on the server. Your unsaved edits are still here. Copy them before reloading to see the server version.',
+        const detail =
+          typeof error?.detail === 'string' ? error.detail : 'Session API returned HTTP 409';
+        const isFindingsWrite = body !== undefined && /\/(draft|finalise)$/.test(path);
+        throw new SessionConflictError(
+          detail,
+          isFindingsWrite
+            ? 'The session has changed on the server. Your unsaved edits are still here. Copy them before reloading to see the server version.'
+            : detail,
         );
       }
       throw new Error(
@@ -125,8 +141,19 @@ export async function openCaseOne(mode: Mode) {
     try {
       session = await request<Session>('/sessions/' + session.id + '/complete-ai', {}, 360000);
     } catch (error) {
-      session = await request<Session>('/sessions/' + session.id);
-      if (session.status !== 'finalised') throw error;
+      const current = await request<Session>('/sessions/' + session.id);
+      if (current.status === 'finalised') {
+        session = current;
+      } else if (
+        error instanceof SessionConflictError &&
+        error.detail === 'Condition B completion is already in progress for this session.' &&
+        current.mode === 'B' &&
+        current.status === 'active'
+      ) {
+        session = await request<Session>('/sessions/' + session.id + '/complete-ai', {}, 360000);
+      } else {
+        throw error;
+      }
     }
   }
   const path = '/sessions/' + session.id;

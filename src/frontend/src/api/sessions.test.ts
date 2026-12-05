@@ -34,6 +34,14 @@ function jsonResponse(body: object): Response {
   } as Response;
 }
 
+function errorResponse(status: number, detail: string): Response {
+  return {
+    ok: false,
+    status,
+    json: async () => ({ detail }),
+  } as Response;
+}
+
 describe('connected Condition B session loading', () => {
   beforeEach(() => {
     sessionStorage.clear();
@@ -119,5 +127,67 @@ describe('connected Condition B session loading', () => {
     expect(result.draft.status).toBe('finalised');
     expect(calls.map((call) => call.url)).toHaveLength(3);
     expect(timeout).toHaveBeenCalledWith(360000);
+  });
+
+  it('retries an active AI session after another completion attempt conflicts', async () => {
+    let completionAttempts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/sessions/case-01')) {
+          return jsonResponse({
+            id: 'case_01',
+            version: '1.0',
+            title: 'Synthetic case',
+            evidence: [{ id: 'EVENT-1', text: '{"EventID":1}' }],
+          });
+        }
+        if (url.endsWith('/sessions')) {
+          return jsonResponse({
+            id: 'session-1',
+            mode: 'B',
+            status: 'active',
+            started_at: '2026-12-04T00:00:00Z',
+            completed_at: null,
+            findings: null,
+          });
+        }
+        if (url.endsWith('/sessions/session-1/complete-ai')) {
+          completionAttempts += 1;
+          if (completionAttempts === 1) {
+            return errorResponse(
+              409,
+              'Condition B completion is already in progress for this session.',
+            );
+          }
+          return jsonResponse({
+            id: 'session-1',
+            mode: 'B',
+            status: 'finalised',
+            started_at: '2026-12-04T00:00:00Z',
+            completed_at: '2026-12-04T00:00:13Z',
+            findings: report,
+          });
+        }
+        if (url.endsWith('/sessions/session-1')) {
+          return jsonResponse({
+            id: 'session-1',
+            mode: 'B',
+            status: 'active',
+            started_at: '2026-12-04T00:00:00Z',
+            completed_at: null,
+            findings: null,
+          });
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
+
+    const result = await openCaseOne('B');
+
+    expect(completionAttempts).toBe(2);
+    expect(result.draft.status).toBe('finalised');
+    expect(result.data.conditionBReport?.summary).toBe('Synthetic model summary.');
   });
 });
