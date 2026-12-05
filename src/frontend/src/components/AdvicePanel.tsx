@@ -36,7 +36,11 @@ export function AdvicePanel({
         {!compact && (
           <p className="panel-intro">Check each claim against its supporting records.</p>
         )}
-        {connected ? (
+        {data.provenance === 'local-archive' ? (
+          <p className="demo-note">
+            Browser-local rule suggestions, not a live AI model. Archive evidence is not uploaded.
+          </p>
+        ) : connected ? (
           <p className="demo-note">
             Fixed-rule advice. Review choices stay in this workspace until you close or reload it.
           </p>

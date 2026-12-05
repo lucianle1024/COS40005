@@ -7,9 +7,11 @@ const modes: { id: WorkflowMode; label: string; letter: string }[] = [
 export function ModeSelector({
   mode,
   onChange,
+  disableAiOnly = false,
 }: {
   mode: WorkflowMode;
   onChange: (mode: WorkflowMode) => void;
+  disableAiOnly?: boolean;
 }) {
   return (
     <div className="mode-control">
@@ -19,6 +21,7 @@ export function ModeSelector({
             key={item.id}
             type="button"
             aria-pressed={mode === item.id}
+            disabled={disableAiOnly && item.id === 'ai'}
             onClick={() => onChange(item.id)}
           >
             <span className="mode-letter" aria-hidden="true">

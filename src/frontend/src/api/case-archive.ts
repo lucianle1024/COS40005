@@ -1,5 +1,6 @@
 import type { InvestigationCase } from './generated';
 import { validateCase } from './case-validator';
+import { createLocalAdvice } from './local-advice';
 
 export const LOCAL_CASES = {
   case_01: {
@@ -67,12 +68,14 @@ export function mapLocalCaseEvidence(caseId: LocalCaseId, input: unknown): Inves
     provenance: 'local-archive',
     summary: `${evidence.length} events loaded from a local ${caseId.replace('_', ' ')} archive.`,
     evidence,
-    advice: [],
+    advice: createLocalAdvice(evidence),
     automatedAssessment: {
       classification: 'undetermined',
       rationale: 'No automated assessment is included in this local archive view.',
       evidenceIds: [],
-      limitations: ['This local archive view does not load server advice or AI reports.'],
+      limitations: [
+        'Suggestions use browser-local rules; no model was run and archive data is not uploaded.',
+      ],
     },
   });
 }
