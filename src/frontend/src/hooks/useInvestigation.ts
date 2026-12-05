@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConnectedCaseLoader } from '../api/sessions';
 import type { InvestigationCase } from '../api/generated';
 import { loadDraft, saveDraft } from '../storage/local-drafts';
@@ -28,6 +28,7 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
   const [dirty, setDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState('Not saved');
   const [notice, setNotice] = useState<Notice>(null);
+  const [recordingError, setRecordingError] = useState(false);
   const [pendingMode, setPendingMode] = useState<WorkflowMode | null>(null);
   const [finalConfirmation, setFinalConfirmation] = useState(false);
   const [newDraftConfirmation, setNewDraftConfirmation] = useState(false);
@@ -160,12 +161,25 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
     if (dirty) setPendingMode(mode);
     else switchMode(mode);
   }
-  function handleReview(id: string, decision: ReviewDecision, revision = '') {
+  const showAdvice = useCallback(
+    (id: string) => {
+      if (connected && draft?.mode === 'combined' && draft.status === 'draft' && !writing.current) {
+        void connected.recordAdviceShown(id).catch(() => setRecordingError(true));
+      }
+    },
+    [connected, draft?.mode, draft?.status],
+  );
+
+  function handleReview(id: string, decision: ReviewDecision, revision = '', record = true) {
     if (!draft) return;
     try {
       const reviewed = reviewAdvice(draft, id, decision, revision);
       if (connected) {
-        if (!writing.current) setDraft(reviewed);
+        if (writing.current) return;
+        edit(reviewed);
+        if (record) {
+          void connected.recordAdviceReview(id, decision).catch(() => setRecordingError(true));
+        }
       } else {
         edit(reviewed);
       }
@@ -234,12 +248,14 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
     dirty,
     saveStatus,
     notice,
+    recordingError,
     pendingMode,
     finalConfirmation,
     newDraftConfirmation,
     edit,
     persist,
     requestMode,
+    showAdvice,
     handleReview,
     add,
     requestFinalisation,
@@ -247,7 +263,12 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
     saveAndSwitch,
     discardAndSwitch,
     createBlankDraft,
-    openRecord: (id: string) => setActiveId(id),
+    openRecord(id: string) {
+      setActiveId(id);
+      if (connected && draft?.mode !== 'ai' && draft?.status === 'draft' && !writing.current) {
+        void connected.recordEvidenceView(id).catch(() => setRecordingError(true));
+      }
+    },
     retry: () => setAttempt((value) => value + 1),
     cancelModeChange: () => setPendingMode(null),
     cancelFinalisation: () => setFinalConfirmation(false),

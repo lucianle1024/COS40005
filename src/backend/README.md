@@ -32,7 +32,7 @@ source .venv/bin/activate
 python -m pip install -e ".[dev]" -c constraints.txt
 ```
 
-This is a local development build. Case 1 Human + AI serves fixed-rule claims from `GET /sessions/{session_id}/advice`. The route is limited to Human + AI sessions. Individual review decisions are held in the React workspace. Participant access control and telemetry API integration remain outside this increment.
+This is a local development build. Case 1 Human + AI serves session-cached claims from the configured provider from `GET /sessions/{session_id}/advice`. The route is limited to Human + AI sessions. Individual review decisions are held in the React workspace. Participant access control and telemetry API integration remain outside this increment.
 
 
 From `src/backend`, start the FastAPI development server:
@@ -74,9 +74,10 @@ The session API provides these behaviors:
 - `POST /sessions` opens an attempt and records its start time. Repeating the same attempt key, case version, and mode resumes that attempt.
 - `GET /sessions/{id}` returns saved state. Draft and finalise routes save human findings. Finalisation requires reasoning and a case citation; subsequent writes return a conflict.
 - `POST /sessions/{id}/complete-ai` runs the configured local Ollama model for an active AI-only session and saves its structured Condition B report. `POST /investigate` remains a separate fixed-rule prototype.
-- In Condition C, `GET /sessions/{session_id}/advice` serves fixed-rule claims. This route is limited to Human + AI sessions. Individual review decisions are held in the React workspace.
+- In Condition C, `GET /sessions/{session_id}/advice` serves session-cached claims from the configured provider. `POST /decisions` records explicit review choices for claims shown in that session.
+- `POST /events` records evidence opens and advice exposures. Successful analyst finalisation records the report and its submission event together in SQLite.
 
-This is a local development build. Participant access control and telemetry are outside this increment. Automated tests prove code-level support for the behaviors they exercise, but do not measure participant performance or establish research outcomes. Participant testing requires session records and telemetry so that participant actions and investigation outcomes can be analyzed using the evaluation metrics.
+This is a local development build. Participant access control, active-time validation and participant testing remain pending.
 
 `SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. `SOC_CONDITION_B_MODEL` selects the local Ollama model for Mode B and defaults to `mistral:7b`. Supported values are `qwen2.5:3b`, `llama3.2:3b`, `mistral:7b`, and `deepseek-r1:7b`; the backend rejects hosted model IDs for this route. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
 

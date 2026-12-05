@@ -4,6 +4,8 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.decisions import create_router as create_decisions_router
+from app.api.events import create_router as create_events_router
 from app.api.health import router as health_router
 from app.api.investigations import router as investigations_router
 from app.api.sessions import create_router as create_sessions_router
@@ -25,12 +27,10 @@ def create_app(database_path: Path | None = None) -> FastAPI:
 
     application.include_router(health_router)
     application.include_router(investigations_router)
-    application.include_router(
-        create_sessions_router(
-            database_path or Path(settings.session_database),
-            condition_b_model=settings.condition_b_model,
-        )
-    )
+    session_database = database_path or Path(settings.session_database)
+    application.include_router(create_sessions_router(session_database, condition_b_model=settings.condition_b_model))
+    application.include_router(create_events_router(session_database))
+    application.include_router(create_decisions_router(session_database))
     return application
 
 
