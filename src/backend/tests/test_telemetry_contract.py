@@ -1,6 +1,7 @@
-"""Check the versioned telemetry examples against the connected Case 1 API."""
+"""Check versioned telemetry examples independently of private Case 1 evidence."""
 import ast
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,11 +17,6 @@ EXAMPLES = next(
     ),
     None,
 )
-CASE_EVIDENCE = (
-    EXAMPLES.parents[2] / "data" / "scenarios" / "case_01" / "case_01_evidence.json"
-    if EXAMPLES is not None
-    else None
-)
 CATALOG = {
     "click": {"control_id"}, "search": {"result_count"},
     "filter": {"filter_id", "result_count"}, "evidence_view": {"evidence_id"},
@@ -31,13 +27,8 @@ CATALOG = {
 FIELDS = {"event_id", "session_id", "event_type", "occurred_at_utc", "elapsed_ms", "ui_target", "metadata"}
 
 
-@pytest.mark.skipif(
-    EXAMPLES is None or CASE_EVIDENCE is None or not CASE_EVIDENCE.is_file(),
-    reason="Telemetry contract examples or Case 1 evidence are not available",
-)
+@pytest.mark.skipif(EXAMPLES is None, reason="Telemetry contract examples are not available")
 def test_examples_match_connected_case_and_contract():
-    assert EXAMPLES is not None
-    assert CASE_EVIDENCE is not None
     data = json.loads(EXAMPLES.read_text(encoding="utf-8"))
     repo = EXAMPLES.parents[2]
     sessions = ast.parse((repo / "src/backend/app/api/sessions.py").read_text(encoding="utf-8"))
@@ -52,7 +43,6 @@ def test_examples_match_connected_case_and_contract():
     assert (data["case_id"], data["case_version"], data["dataset"]) == (
         constants["CASE_ID"], constants["CASE_VERSION"], "case_01"
     )
-    assert CASE_EVIDENCE.is_file()
     assert data["contract_version"] == "1.0-working" and data["synthetic_only"] is True
     assert data["server_only_event_types"] == ["submit"]
     ids = set()
@@ -75,3 +65,19 @@ def test_examples_match_connected_case_and_contract():
         if event["event_type"] == "evidence_view":
             assert event["metadata"]["evidence_id"].startswith("EVENT-")
     assert {e["event_type"] for e in data["examples"]} >= {"evidence_view", "ai_suggestion_shown", "triage_marked", "submit"}
+
+
+@pytest.mark.skipif(EXAMPLES is None, reason="Telemetry contract examples are not available")
+def test_example_evidence_ids_exist_in_configured_case():
+    repo = EXAMPLES.parents[2]
+    evidence = Path(os.environ.get("CASE_PATH", repo / "data/scenarios/case_01/case_01_evidence.json"))
+    if not evidence.is_file():
+        pytest.skip("Case 1 evidence unavailable; set CASE_PATH to the approved local evidence file")
+    # Match the session API's nonempty-line numbering, without exporting evidence.
+    ids = {f"EVENT-{index}" for index, line in enumerate(
+        evidence.read_text(encoding="utf-8-sig").splitlines(), 1
+    ) if line.strip()}
+    data = json.loads(EXAMPLES.read_text(encoding="utf-8"))
+    references = {event["metadata"]["evidence_id"] for event in data["examples"]
+                  if event["event_type"] == "evidence_view"}
+    assert references and references <= ids
