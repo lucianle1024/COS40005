@@ -68,13 +68,26 @@ jobs:
         env:
           SOC_SESSION_DATABASE: ${{ runner.temp }}/scrum90.sqlite3
           CASE_PATH: ${{ github.workspace }}/src/backend/cases/case_01/case_01_evidence.json
+          OPENROUTER_API_KEY: ${{ github.event_name == 'workflow_dispatch' && secrets.OPENROUTER_API_KEY || '' }}
         run: |
-          (cd src/backend && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8000) &
+          run_condition_b_smoke=false
+          if [[ -n "${OPENROUTER_API_KEY:-}" ]]; then
+            run_condition_b_smoke=true
+            (cd src/backend && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8000) &
+          else
+            unset OPENROUTER_API_KEY
+            (cd src/backend && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8000) &
+          fi
           backend=$!
+          unset OPENROUTER_API_KEY
           (cd src/frontend && exec node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort) &
           frontend=$!
           trap 'kill "$backend" "$frontend" 2>/dev/null || true' EXIT
           for url in http://127.0.0.1:8000/health http://127.0.0.1:5173/; do
             curl --fail --silent --retry 30 --retry-connrefused --retry-delay 1 "$url" > /dev/null
           done
-          node src/frontend/scripts/check-connected.mjs
+          if [[ "$run_condition_b_smoke" == true ]]; then
+            SOC_TEST_CONDITION_B=true node src/frontend/scripts/check-connected.mjs
+          else
+            node src/frontend/scripts/check-connected.mjs
+          fi

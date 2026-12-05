@@ -341,18 +341,22 @@ describe('investigation workspace', () => {
     expect(screen.getByText('Condition B one-record smoke test')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('Finalised on server');
   });
-  it('surfaces local Condition B failures instead of hiding the backend error', async () => {
+  it('surfaces the OpenRouter key setup error instead of hiding it', async () => {
     render(
       <App
         initialMode="B"
         loadConnectedCase={() =>
-          Promise.reject(new Error('Condition B model unavailable: Cannot connect to Ollama'))
+          Promise.reject(
+            new Error(
+              'Condition B model unavailable: OpenRouter is selected, but OPENROUTER_API_KEY is missing from the backend process environment. Set it for the backend and restart the server before retrying Condition B.',
+            ),
+          )
         }
       />,
     );
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Condition B model unavailable: Cannot connect to Ollama',
+      'OPENROUTER_API_KEY is missing from the backend process environment',
     );
   });
 });

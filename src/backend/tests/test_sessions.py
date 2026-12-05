@@ -2,6 +2,7 @@ import json
 import subprocess
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Barrier, Event, Lock
 from types import SimpleNamespace
 
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 import app.api.sessions as sessions_api
+from app.config import Settings
 from app.domain.types import Mode
 from app.main import create_app
 
@@ -210,6 +212,32 @@ def test_ai_only_reports_provider_unavailable(tmp_path, monkeypatch):
 
         assert response.status_code == 503
         assert "OpenRouter" in response.json()["detail"]
+
+
+def test_ai_only_reports_openrouter_key_setup_error(tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with TestClient(create_app(tmp_path / "sessions.sqlite3")) as client:
+        session = client.post("/sessions", json={
+            "case_id": "case_01_b_demo",
+            "case_version": sessions_api.CASE_B_DEMO_VERSION,
+            "mode": "B",
+        }).json()
+
+        response = client.post(f"/sessions/{session['id']}/complete-ai")
+
+    assert response.status_code == 503
+    assert "OPENROUTER_API_KEY is missing" in response.json()["detail"]
+    assert "restart the server" in response.json()["detail"]
+
+
+def test_backend_env_example_has_a_valid_provider_model_pair(monkeypatch):
+    monkeypatch.delenv("SOC_CONDITION_B_PROVIDER", raising=False)
+    monkeypatch.delenv("SOC_CONDITION_B_MODEL", raising=False)
+    example_env = Path(__file__).resolve().parents[1] / ".env.example"
+    settings = Settings(_env_file=example_env)
+
+    assert settings.condition_b_provider == "openrouter"
+    assert settings.condition_b_model == "nvidia/nemotron-3-ultra-550b-a55b:free"
 
 
 def test_concurrent_ai_completion_runs_the_model_once(tmp_path, monkeypatch):

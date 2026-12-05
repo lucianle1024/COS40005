@@ -4,7 +4,7 @@ import { loadDemoCase } from '../api/demo-provider';
 import { AutomatedOutput } from './AutomatedOutput';
 
 describe('Condition B automated output', () => {
-  it('renders the structured local-model report with inspectable sources', async () => {
+  it('renders the configured provider report with inspectable sources', async () => {
     const data = await loadDemoCase('case-01');
     data.conditionBReport = {
       model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
@@ -33,7 +33,9 @@ describe('Condition B automated output', () => {
     render(<AutomatedOutput data={data} connected onInspect={onInspect} />);
 
     expect(
-      screen.getByText(/nvidia\/nemotron-3-ultra-550b-a55b:free.*13\.3 seconds/),
+      screen.getByText(
+        /Configured AI-only analysis from nvidia\/nemotron-3-ultra-550b-a55b:free.*13\.3 seconds/,
+      ),
     ).toBeVisible();
     expect(screen.getByText(/sha1:/)).toBeVisible();
     expect(screen.getByText('Time of event')).toBeVisible();

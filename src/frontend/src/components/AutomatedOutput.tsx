@@ -37,7 +37,7 @@ export function AutomatedOutput({
       <div className="panel-body">
         <p className="panel-intro">
           {conditionB
-            ? `Local AI-only analysis from ${conditionB.model}; provider runtime ${(
+            ? `Configured AI-only analysis from ${conditionB.model}; provider runtime ${(
                 conditionB.runDurationMs / 1000
               ).toFixed(1)} seconds.`
             : connected
