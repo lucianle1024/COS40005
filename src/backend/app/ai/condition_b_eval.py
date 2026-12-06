@@ -7,6 +7,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from threading import Lock
 from typing import Callable, Literal, Protocol
 
 from pydantic import BaseModel, Field
@@ -29,7 +30,10 @@ AVAILABLE_MODELS = (
 PROMPT_VERSION = "condition-b-v4"
 PROVIDER_REQUEST_TIMEOUT_SECONDS = 300
 MAX_EVIDENCE_CHARS_PER_BATCH = 100000
+GEMINI_MIN_REQUEST_INTERVAL_SECONDS = 15
 ConditionBProvider = Literal["openrouter", "gemini"]
+_GEMINI_REQUEST_LOCK = Lock()
+_gemini_last_request_started_at: float | None = None
 
 IocType = Literal["ip", "domain", "md5", "sha1", "sha256"]
 Confidence = Literal["High", "Medium", "Low"]
@@ -148,6 +152,33 @@ def _generate_openrouter_content(
     if not isinstance(message, dict) or not isinstance(message.get("content"), str):
         raise ValueError("OpenRouter response did not contain message content.")
     return message["content"]
+
+
+def _generate_gemini_content(
+    client: ConditionBClient,
+    *,
+    model: str,
+    contents: str,
+    config: dict[str, object],
+) -> _ProviderResponse:
+    global _gemini_last_request_started_at
+
+    # Gemini's input-token limit is project-wide, so pace requests across runs.
+    with _GEMINI_REQUEST_LOCK:
+        now = time.monotonic()
+        if _gemini_last_request_started_at is not None:
+            wait_seconds = GEMINI_MIN_REQUEST_INTERVAL_SECONDS - (
+                now - _gemini_last_request_started_at
+            )
+            if wait_seconds > 0:
+                time.sleep(wait_seconds)
+                now = time.monotonic()
+        _gemini_last_request_started_at = now
+        return client.models.generate_content(
+            model=model,
+            contents=contents,
+            config=config,
+        )
 
 
 def _validate_evidence_references(
@@ -288,7 +319,8 @@ def _analyze_batch(
             "response_mime_type": "application/json",
             "response_schema": ConditionBModelAnalysis,
         }
-        response = client.models.generate_content(
+        response = _generate_gemini_content(
+            client,
             model=model,
             contents=contents,
             config=config,

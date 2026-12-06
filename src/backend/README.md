@@ -60,7 +60,7 @@ In Swagger, expand **POST /investigate**, click **Try it out**, enter a JSON req
 }
 ```
 
-`POST /investigate` is a deterministic fixed-rule prototype, not the LLM Condition B baseline. Connected sessions support all three repository cases. Condition B runs the configured AI provider through `POST /sessions/{session_id}/complete-ai`; the default OpenRouter provider sends evidence to OpenRouter in bounded sequential batches. Condition C uses the configured advice provider. Case 3's researcher-only truth and experimental advice files are never loaded by these session routes.
+`POST /investigate` is a deterministic fixed-rule prototype, not the LLM Condition B baseline. Connected sessions support all three repository cases. Condition B runs the configured AI provider through `POST /sessions/{session_id}/complete-ai`; the default OpenRouter provider sends evidence to OpenRouter in bounded sequential batches. Gemini requests have a 15-second minimum interval to reduce free-tier input-token-per-minute errors, so full-case runs can take longer. This pacing cannot prevent limits caused by other traffic sharing the Google project. Condition C uses the configured advice provider. Case 3's researcher-only truth and experimental advice files are never loaded by these session routes.
 
 ## Session conditions
 
