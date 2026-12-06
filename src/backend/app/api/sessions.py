@@ -25,6 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 CASE_ID = "case_01"
 CASE_VERSION = "1.0"
 CASE_B_DEMO_ID = "case_01_b_demo"
+CASE_02_B_DEMO_ID = "case_02_b_demo"
 CASE_B_DEMO_VERSION = "demo-1"
 CASE_PATH = Path(
     os.environ.get(
@@ -46,6 +47,13 @@ CASE_CATALOG = {
         "evidence_path": CASE_PATH,
         "archive_path": CASE_ARCHIVE_PATH,
         "evidence_file": "case_01_evidence.json",
+        "evidence_limit": 1,
+    },
+    CASE_02_B_DEMO_ID: {
+        "title": "Case 2 Condition B smoke test (one record)",
+        "evidence_path": REPO_ROOT / "data/scenarios/case_02/case_02_evidence.json",
+        "archive_path": REPO_ROOT / "data/scenarios/case_02/case_02_data.7z",
+        "evidence_file": "case_02_evidence.json",
         "evidence_limit": 1,
     },
     "case_02": {
@@ -180,7 +188,11 @@ def create_router(
             records = records[:evidence_limit]
         return ScenarioInput(
             id=case_id,
-            version=CASE_B_DEMO_VERSION if case_id == CASE_B_DEMO_ID else CASE_VERSION,
+            version=(
+                CASE_B_DEMO_VERSION
+                if case_id in {CASE_B_DEMO_ID, CASE_02_B_DEMO_ID}
+                else CASE_VERSION
+            ),
             title=case_info["title"],
             evidence=[
                 {
@@ -208,12 +220,15 @@ def create_router(
     def open_case(request: OpenSession):
         expected_version = (
             CASE_B_DEMO_VERSION
-            if request.case_id == CASE_B_DEMO_ID
+            if request.case_id in {CASE_B_DEMO_ID, CASE_02_B_DEMO_ID}
             else CASE_VERSION
         )
         if request.case_id not in CASE_CATALOG or request.case_version != expected_version:
             raise HTTPException(404, "Case version not found.")
-        if request.case_id == CASE_B_DEMO_ID and request.mode is not Mode.AI:
+        if (
+            request.case_id in {CASE_B_DEMO_ID, CASE_02_B_DEMO_ID}
+            and request.mode is not Mode.AI
+        ):
             raise HTTPException(400, "The Condition B smoke test is available in AI-only mode.")
         return store.open(request.case_id, request.case_version, request.mode, request.attempt_key)
 

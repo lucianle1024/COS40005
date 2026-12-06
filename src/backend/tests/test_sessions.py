@@ -198,6 +198,81 @@ def test_condition_b_smoke_test_is_separate_and_limited_to_one_record(
     assert result.json()["findings"] == report
 
 
+def test_case_02_condition_b_smoke_test_is_limited_to_one_archive_record(
+    tmp_path,
+    monkeypatch,
+):
+    evidence_path = tmp_path / "missing-case-02-evidence.json"
+    archive_path = tmp_path / "case_02_data.7z"
+    archive_path.touch()
+    monkeypatch.setitem(
+        sessions_api.CASE_CATALOG,
+        sessions_api.CASE_02_B_DEMO_ID,
+        {
+            "title": "Case 2 Condition B smoke test (one record)",
+            "evidence_path": evidence_path,
+            "archive_path": archive_path,
+            "evidence_file": "case_02_evidence.json",
+            "evidence_limit": 1,
+        },
+    )
+    monkeypatch.setattr(sessions_api, "_seven_zip_executable", lambda: "7z")
+    archive_records = [
+        {"EventID": 4769, "SourceName": "Security"},
+        {"EventID": 4624, "SourceName": "Security"},
+    ]
+    monkeypatch.setattr(
+        sessions_api.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout=json.dumps(archive_records).encode(),
+            stderr=b"",
+        ),
+    )
+    report = {
+        "scenario_id": sessions_api.CASE_02_B_DEMO_ID,
+        "scenario_version": sessions_api.CASE_B_DEMO_VERSION,
+        "condition": "B",
+        "model": "gemini-3.5-flash-lite",
+        "prompt_version": "condition-b-v4",
+        "run_duration_ms": 1000,
+        "summary": "Case 2 smoke-test report.",
+        "reported_iocs": [],
+        "timeline": [],
+        "recommended_actions": [],
+    }
+
+    def analyze(scenario, *, model, provider):
+        assert scenario.id == sessions_api.CASE_02_B_DEMO_ID
+        assert len(scenario.evidence) == 1
+        assert provider == "openrouter"
+        return SimpleNamespace(model_dump=lambda: report)
+
+    monkeypatch.setattr("app.api.sessions.analyze_condition_b", analyze)
+    with TestClient(create_app(tmp_path / "case-02-smoke.sqlite3")) as client:
+        case_response = client.get(
+            f"/sessions/cases/{sessions_api.CASE_02_B_DEMO_ID}"
+        )
+        assert case_response.status_code == 200
+        assert case_response.json()["version"] == sessions_api.CASE_B_DEMO_VERSION
+        assert len(case_response.json()["evidence"]) == 1
+
+        session_response = client.post("/sessions", json={
+            "case_id": sessions_api.CASE_02_B_DEMO_ID,
+            "case_version": sessions_api.CASE_B_DEMO_VERSION,
+            "mode": "B",
+        })
+        assert session_response.status_code == 201
+        result = client.post(
+            f"/sessions/{session_response.json()['id']}/complete-ai"
+        )
+
+    assert result.status_code == 200
+    assert result.json()["findings"] == report
+
+
 def test_ai_only_reports_provider_unavailable(tmp_path, monkeypatch):
     def analyze(scenario, *, model, provider):
         raise RuntimeError("OpenRouter request failed with HTTP 429")

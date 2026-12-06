@@ -251,6 +251,66 @@ describe('connected Condition B session loading', () => {
     expect(result.data.evidence).toHaveLength(1);
     expect(result.data.conditionBReport?.summary).toBe('Synthetic model summary.');
   });
+
+  it('connects the Case 2 one-record smoke test to its own AI-only session', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        calls.push({ url, init });
+        if (url.endsWith('/sessions/cases/case_02_b_demo')) {
+          return jsonResponse({
+            id: 'case_02_b_demo',
+            version: 'demo-1',
+            title: 'Case 2 Condition B smoke test (one record)',
+            evidence: [{ id: 'EVENT-1', text: '{"EventID":4769}' }],
+          });
+        }
+        if (url.endsWith('/sessions')) {
+          return jsonResponse({
+            id: 'case-2-demo-session',
+            mode: 'B',
+            status: 'active',
+            started_at: '2026-12-04T00:00:00Z',
+            completed_at: null,
+            findings: null,
+          });
+        }
+        if (url.endsWith('/sessions/case-2-demo-session/complete-ai')) {
+          return jsonResponse({
+            id: 'case-2-demo-session',
+            mode: 'B',
+            status: 'finalised',
+            started_at: '2026-12-04T00:00:00Z',
+            completed_at: '2026-12-04T00:00:13Z',
+            findings: {
+              ...report,
+              scenario_id: 'case_02_b_demo',
+              scenario_version: 'demo-1',
+            },
+          });
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
+
+    const result = await openConnectedCase('case_02_b_demo', 'B');
+
+    expect(calls.map((call) => call.url)).toEqual([
+      expect.stringContaining('/sessions/cases/case_02_b_demo'),
+      expect.stringContaining('/sessions'),
+      expect.stringContaining('/sessions/case-2-demo-session/complete-ai'),
+    ]);
+    expect(JSON.parse(String(calls[1].init?.body))).toMatchObject({
+      case_id: 'case_02_b_demo',
+      case_version: 'demo-1',
+      mode: 'B',
+    });
+    expect(result.data.id).toBe('case_02_b_demo');
+    expect(result.data.evidence).toHaveLength(1);
+    expect(result.data.conditionBReport?.summary).toBe('Synthetic model summary.');
+  });
 });
 
 describe('connected sessions for other repository cases', () => {
