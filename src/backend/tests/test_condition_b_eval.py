@@ -18,6 +18,7 @@ from app.ai.condition_b_eval import (
     ConditionBModelAnalysis,
     ConditionBResult,
     analyze_condition_b,
+    _generate_gemini_content,
     _generate_openrouter_content,
     main,
     run_interactive_cli,
@@ -59,6 +60,12 @@ class StubClient:
 
 class ConditionBEvaluationTests(unittest.TestCase):
     def setUp(self):
+        self.gemini_interval_patcher = patch(
+            "app.ai.condition_b_eval.GEMINI_MIN_REQUEST_INTERVAL_SECONDS",
+            0,
+        )
+        self.gemini_interval_patcher.start()
+        self.addCleanup(self.gemini_interval_patcher.stop)
         self.scenario = ScenarioInput.model_validate(
             {
                 "id": "case-demo",
@@ -163,6 +170,36 @@ class ConditionBEvaluationTests(unittest.TestCase):
         self.assertEqual(body["provider"], {"data_collection": "deny"})
         self.assertEqual(body["messages"][0]["content"], "system prompt")
         self.assertEqual(body["messages"][1]["content"], "scenario content")
+
+    def test_gemini_requests_are_spaced_to_reduce_tpm_rate_limit_errors(self):
+        models = StubModels(StubResponse(parsed=self.analysis, text=None))
+        client = StubClient(models)
+        config = {"temperature": 0.0}
+        with patch(
+            "app.ai.condition_b_eval.GEMINI_MIN_REQUEST_INTERVAL_SECONDS",
+            15,
+        ), patch(
+            "app.ai.condition_b_eval._gemini_last_request_started_at",
+            None,
+        ), patch(
+            "app.ai.condition_b_eval.time.monotonic",
+            side_effect=[100.0, 105.0, 115.0],
+        ), patch("app.ai.condition_b_eval.time.sleep") as sleep:
+            _generate_gemini_content(
+                client,
+                model="gemini-test",
+                contents="first batch",
+                config=config,
+            )
+            _generate_gemini_content(
+                client,
+                model="gemini-test",
+                contents="second batch",
+                config=config,
+            )
+
+        sleep.assert_called_once_with(10)
+        self.assertEqual(models.request["contents"], "second batch")
 
     def test_openrouter_provider_uses_key_and_returns_validated_report(self):
         with patch.dict(
