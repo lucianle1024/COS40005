@@ -311,8 +311,8 @@ def test_backend_env_example_has_a_valid_provider_model_pair(monkeypatch):
     example_env = Path(__file__).resolve().parents[1] / ".env.example"
     settings = Settings(_env_file=example_env)
 
-    assert settings.condition_b_provider == "openrouter"
-    assert settings.condition_b_model == "nvidia/nemotron-3-ultra-550b-a55b:free"
+    assert settings.condition_b_provider == "gemini"
+    assert settings.condition_b_model == "gemini-3.5-flash-lite"
 
 
 def test_settings_accept_gemini_for_condition_b(monkeypatch):
