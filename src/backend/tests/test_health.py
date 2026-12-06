@@ -21,19 +21,21 @@ SCENARIO_PATH = next(
 
 def load_case_one():
     assert SCENARIO_PATH is not None
-    records = []
-
-    with SCENARIO_PATH.open(encoding="utf-8") as evidence_file:
-        for index, line in enumerate(evidence_file, start=1):
-            if line.strip():
-                event = json.loads(line)
-                records.append(
-                    {
-                        "id": f"EVENT-{index}",
-                        "type": "windows-event",
-                        "text": json.dumps(event),
-                    }
-                )
+    contents = SCENARIO_PATH.read_text(encoding="utf-8-sig")
+    try:
+        events = json.loads(contents)
+    except json.JSONDecodeError:
+        events = [json.loads(line) for line in contents.splitlines() if line.strip()]
+    if not isinstance(events, list):
+        events = [events]
+    records = [
+        {
+            "id": f"EVENT-{index}",
+            "type": "windows-event",
+            "text": json.dumps(event),
+        }
+        for index, event in enumerate(events, start=1)
+    ]
 
     return {
         "id": "case_01",

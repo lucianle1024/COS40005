@@ -9,7 +9,7 @@ export interface InvestigationCase {
   version: string;
   title: string;
   category: string;
-  provenance: 'synthetic';
+  provenance: 'synthetic' | 'local-archive' | 'repository';
   summary: string;
   evidence: EvidenceRecord[];
   advice: AdviceItem[];

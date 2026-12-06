@@ -48,7 +48,7 @@ export function FindingsActions({
         {connected
           ? busy
             ? 'Saving…'
-            : 'Findings are stored with this Case 1 session.'
+            : 'Findings are stored with this connected session.'
           : 'Browser-only demo save. Nothing is submitted to a server.'}
       </p>
     </div>

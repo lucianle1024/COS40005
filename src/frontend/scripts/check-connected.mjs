@@ -5,11 +5,17 @@ const baseUrl = process.env.SOC_TEST_FRONTEND ?? 'http://127.0.0.1:5173';
 const browser = await chromium.launch({
   executablePath: process.env.SOC_TEST_CHROME || undefined,
 });
+async function openConnectedSession(page, condition) {
+  await page.getByLabel('Evidence source').selectOption('connected');
+  await page.getByLabel('Condition').selectOption(condition);
+  await page.getByRole('button', { name: 'Open connected session' }).click();
+}
+
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 650 } });
   const first = await context.newPage();
   await first.goto(baseUrl);
-  await first.getByRole('link', { name: 'Human only', exact: true }).click();
+  await openConnectedSession(first, 'A');
   await first.getByText('350 records', { exact: true }).waitFor();
 
   const records = first.getByRole('region', { name: 'Evidence records' });
@@ -107,7 +113,7 @@ try {
   const combined = await context.newPage();
   await combined.goto(baseUrl);
   await combined.route('**/sessions/*/advice', (route) => route.abort());
-  await combined.getByRole('link', { name: 'Human + AI', exact: true }).click();
+  await openConnectedSession(combined, 'C');
   await combined.getByRole('heading', { name: 'Case unavailable' }).waitFor();
   await combined.unroute('**/sessions/*/advice');
   await combined.getByRole('button', { name: 'Try again' }).click();
@@ -155,6 +161,27 @@ try {
     await registry.getByRole('button', { name: 'Accept', exact: true }).isEnabled(),
     false,
   );
+
+  if (process.env.SOC_TEST_CONDITION_B === 'true') {
+    const conditionB = await context.newPage();
+    conditionB.setDefaultTimeout(360_000);
+    await conditionB.goto(baseUrl);
+    await conditionB.getByLabel('Evidence source').selectOption('connected');
+    await conditionB.getByLabel('Condition').selectOption('B');
+    await conditionB.getByLabel('Run one-record Condition B smoke test').check();
+    await conditionB.getByRole('button', { name: 'Open connected session' }).click();
+    await conditionB.getByText('Model summary', { exact: true }).waitFor();
+    await conditionB
+      .getByText(/Configured AI-only analysis from nvidia\/nemotron-3-ultra-550b-a55b:free/)
+      .waitFor();
+    const summary = await conditionB.locator('.automated-result p').nth(1).textContent();
+    assert.ok(summary?.trim(), 'Condition B should display the generated model summary.');
+    await conditionB
+      .getByRole('note')
+      .getByText(/only one Case 1 record was analyzed/)
+      .waitFor();
+    console.log('OpenRouter Condition B smoke test passed and displayed its report.');
+  }
 
   console.log(
     'Connected browser flow passed, including Mode C advice, evidence links, retry, review, saving, two-tab conflict and reload.',
