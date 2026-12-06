@@ -11,12 +11,13 @@ const params = new URLSearchParams(window.location.search);
 const modeParam = params.get('mode');
 const mode = modeParam === 'B' || modeParam === 'C' ? modeParam : 'A';
 const selectedCase = params.get('case');
+const connectedDemoCaseId =
+  selectedCase === 'case_01_b_demo' || selectedCase === 'case_02_b_demo' ? selectedCase : undefined;
 const connectedCaseId =
-  selectedCase === 'case_01_b_demo'
-    ? 'case_01_b_demo'
-    : selectedCase && Object.hasOwn(LOCAL_CASES, selectedCase)
-      ? (selectedCase as LocalCaseId)
-      : undefined;
+  connectedDemoCaseId ??
+  (selectedCase && Object.hasOwn(LOCAL_CASES, selectedCase)
+    ? (selectedCase as LocalCaseId)
+    : undefined);
 const loadConnectedCase = connectedCaseId
   ? () => openConnectedCase(connectedCaseId, mode)
   : undefined;
@@ -40,8 +41,10 @@ function CaseSelection() {
     event.preventDefault();
     if (source === 'connected') {
       const caseId =
-        useConditionBDemo && selectedLocalCaseId === 'case_01' && condition === 'B'
-          ? 'case_01_b_demo'
+        useConditionBDemo &&
+        (selectedLocalCaseId === 'case_01' || selectedLocalCaseId === 'case_02') &&
+        condition === 'B'
+          ? `${selectedLocalCaseId}_b_demo`
           : selectedLocalCaseId;
       window.location.assign(`?case=${caseId}&mode=${condition}`);
       return;
@@ -137,16 +140,20 @@ function CaseSelection() {
               </label>
             </>
           )}
-          {source === 'connected' && condition === 'B' && selectedLocalCaseId === 'case_01' && (
-            <label>
-              <input
-                type="checkbox"
-                checked={useConditionBDemo}
-                onChange={(event) => setUseConditionBDemo(event.currentTarget.checked)}
-              />
-              Run one-record Condition B smoke test
-            </label>
-          )}
+          {source === 'connected' &&
+            condition === 'B' &&
+            (selectedLocalCaseId === 'case_01' || selectedLocalCaseId === 'case_02') && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={useConditionBDemo}
+                  onChange={(event) => setUseConditionBDemo(event.currentTarget.checked)}
+                />
+                {selectedLocalCaseId === 'case_01'
+                  ? 'Run one-record Condition B smoke test'
+                  : 'Run one-record Case 2 Condition B smoke test'}
+              </label>
+            )}
           <button
             type="submit"
             className="primary-button"

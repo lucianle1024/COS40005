@@ -64,7 +64,9 @@ export default function App({
     cancelFinalisation,
   } = useInvestigation(activeLoader, loadConnectedCase, initialMode);
   const connected = Boolean(loadConnectedCase);
-  const conditionBDemo = connected && connectedCaseId === 'case_01_b_demo';
+  const conditionBDemo =
+    connected && (connectedCaseId === 'case_01_b_demo' || connectedCaseId === 'case_02_b_demo');
+  const conditionBDemoCase = connectedCaseId === 'case_02_b_demo' ? 'Case 2' : 'Case 1';
   const [about, setAbout] = useState(false);
   const [brief, setBrief] = useState(false);
   function inspect(id: string) {
@@ -108,8 +110,8 @@ export default function App({
             <p role="status">
               {connected && initialMode === 'B'
                 ? conditionBDemo
-                  ? 'Running the configured AI model on one real Case 1 record. This smoke test is not a full investigation.'
-                  : 'Analyzing Case 1 in batches with the configured AI provider. This may take a long time; keep this tab open.'
+                  ? `Running the configured AI model on one real ${conditionBDemoCase} record. This smoke test is not a full investigation.`
+                  : `Analyzing ${connectedCaseId?.replace('_', ' ') ?? 'the case'} in batches with the configured AI provider. This may take a long time; keep this tab open.`
                 : connected
                   ? `Opening ${connectedCaseId.replace('_', ' ')} session…`
                   : 'Loading synthetic case records...'}
@@ -149,8 +151,8 @@ export default function App({
               </div>
               {conditionBDemo && (
                 <p className="notice notice-info" role="note">
-                  Development smoke test: only one Case 1 record was analyzed. This output is not a
-                  complete investigation or a research result.
+                  Development smoke test: only one {conditionBDemoCase} record was analyzed. This
+                  output is not a complete investigation or a research result.
                 </p>
               )}
               {!connected && data.provenance !== 'local-archive' && <BackendConnection />}

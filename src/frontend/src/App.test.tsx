@@ -341,6 +341,36 @@ describe('investigation workspace', () => {
     expect(screen.getByText('Condition B one-record smoke test')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('Finalised on server');
   });
+  it('labels the Case 2 Condition B smoke test with its case number', async () => {
+    const original = await loadDemoCase('case-01');
+    const data: InvestigationCase = {
+      ...original,
+      id: 'case_02_b_demo',
+      title: 'Case 2 Condition B smoke test (one record)',
+      evidence: original.evidence.slice(0, 1),
+    };
+    const draft = createDraft(data, 'ai');
+    draft.status = 'finalised';
+
+    render(
+      <App
+        connectedCaseId="case_02_b_demo"
+        initialMode="B"
+        loadConnectedCase={async () => ({
+          data,
+          draft,
+          hasFindings: true,
+          startedAt: '2026-12-04T00:00:00Z',
+          save: async (nextDraft) => nextDraft,
+        })}
+      />,
+    );
+
+    expect(await screen.findByRole('note')).toHaveTextContent(
+      'only one Case 2 record was analyzed',
+    );
+    expect(screen.getByText('Condition B one-record smoke test')).toBeVisible();
+  });
   it('surfaces the OpenRouter key setup error instead of hiding it', async () => {
     render(
       <App

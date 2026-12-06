@@ -1,12 +1,10 @@
 # COS40005 FastAPI backend
 
-
 The backend includes a deterministic fixed-rule `POST /investigate` prototype,
 session routes for Conditions A/B/C, and a configurable AI provider for
 Condition B. The connected app defaults to OpenRouter; the standalone
 evaluation CLI also supports OpenRouter and Gemini. Research scoring and
 participant study contracts remain under review.
-
 
 ## Python environment
 
@@ -35,7 +33,6 @@ python -m pip install -e ".[dev]" -c constraints.txt
 
 This is a local development build. Case 1 Human + AI serves fixed-rule claims from `GET /sessions/{session_id}/advice`. The route is limited to Human + AI sessions. Individual review decisions are held in the React workspace. Participant access control and telemetry API integration remain outside this increment.
 
-
 From `src/backend`, start the FastAPI development server:
 
 ```powershell
@@ -46,7 +43,7 @@ With the virtual environment activated, the same command works in Bash. Leave th
 
 The default CORS settings allow the frontend on ports 5173, 5174, and 5175. If you use another port, set `SOC_ALLOWED_ORIGINS` to a JSON list of allowed origins.
 
-Connected sessions support Cases 1, 2, and 3. `GET /sessions/cases/{case_id}` reads the matching evidence JSON when present; otherwise it extracts only the evidence member from that case's `case_0N_data.7z` using the local 7-Zip executable. The API checks `PATH` and standard Windows installation folders; set `CASE_7Z_PATH` if 7-Zip is installed elsewhere. The archive password defaults to `infected`; set `CASE_ARCHIVE_PASSWORD` to override it. Case 1 also retains the legacy `GET /sessions/case-01` route. A separate extracted JSON file is not required.
+Connected sessions support Cases 1, 2, and 3. `GET /sessions/cases/{case_id}` reads the matching evidence JSON when present; otherwise it extracts only the evidence member from that case's `case_0N_data.7z` using the local 7-Zip executable. The API checks `PATH` and standard Windows installation folders; set `CASE_7Z_PATH` if 7-Zip is installed elsewhere. The archive password defaults to `infected`; set `CASE_ARCHIVE_PASSWORD` to override it. Case 1 also retains the legacy `GET /sessions/case-01` route. One-record Condition B smoke tests are available for Cases 1 and 2 as `case_01_b_demo` and `case_02_b_demo`; they verify the connected provider path without analyzing the full datasets. A separate extracted JSON file is not required.
 
 ## Case evidence and connected sessions
 
@@ -58,7 +55,7 @@ In Swagger, expand **POST /investigate**, click **Try it out**, enter a JSON req
   "version": "1.0",
   "title": "Endpoint Script Execution Alert",
   "evidence": [
-    {"id": "EVENT-1", "type": "windows-event", "text": "{\"EventID\": 4104}"}
+    { "id": "EVENT-1", "type": "windows-event", "text": "{\"EventID\": 4104}" }
   ]
 }
 ```
@@ -140,7 +137,6 @@ docker run --rm cos40005-backend
 The image includes `app/` and `tests/`; its default command runs the full test
 suite.
 
-
 The tests cover liveness, OpenAPI registration, offline Condition B output
 validation with a stubbed model response, and session persistence of the
 structured report. They do not prove analytical accuracy. Dependencies are
@@ -221,4 +217,3 @@ To initialise an empty local database (not tracked in Git), from `src/backend`:
 ```
 
 This creates the four tables locally. Re-running it is safe; teammates create their own local database after pulling.
-
