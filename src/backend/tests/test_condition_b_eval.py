@@ -7,20 +7,17 @@ from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from urllib.error import URLError
 from unittest.mock import patch
 
 from pydantic import ValidationError
 
 from app.ai.condition_b_eval import (
     AVAILABLE_MODELS,
-    OLLAMA_MODELS,
     OPENROUTER_DEFAULT_MODEL,
     ConditionBModelAnalysis,
     ConditionBResult,
     analyze_condition_b,
     _generate_openrouter_content,
-    _generate_ollama_content,
     main,
     run_interactive_cli,
     run_condition_b_evaluation,
@@ -134,68 +131,6 @@ class ConditionBEvaluationTests(unittest.TestCase):
         self.assertEqual(models.request["model"], "test-model-selected")
         self.assertEqual(result.model, "test-model-selected")
 
-    def test_ollama_model_runs_without_api_key_and_records_model(self):
-        response_json = self.analysis.model_dump_json()
-        with patch.dict("os.environ", {}, clear=True), patch(
-            "app.ai.condition_b_eval._generate_ollama_content",
-            return_value=response_json,
-        ) as generate:
-            result = analyze_condition_b(self.scenario, model=OLLAMA_MODELS[0])
-
-        self.assertEqual(result.model, OLLAMA_MODELS[0])
-        generate.assert_called_once()
-
-    def test_ollama_request_uses_local_chat_api_and_json_schema(self):
-        response_body = json.dumps(
-            {"message": {"content": self.analysis.model_dump_json()}}
-        ).encode("utf-8")
-        with patch(
-            "app.ai.condition_b_eval.urllib.request.urlopen",
-            return_value=BytesIO(response_body),
-        ) as urlopen:
-            content = _generate_ollama_content(
-                OLLAMA_MODELS[0],
-                "system prompt",
-                "scenario content",
-            )
-
-        self.assertEqual(content, self.analysis.model_dump_json())
-        request = urlopen.call_args.args[0]
-        self.assertEqual(request.full_url, "http://127.0.0.1:11434/api/chat")
-        body = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(body["model"], OLLAMA_MODELS[0])
-        self.assertEqual(body["messages"][0]["content"], "system prompt")
-        self.assertEqual(body["messages"][1]["content"], "scenario content")
-        self.assertEqual(body["options"]["num_ctx"], 32768)
-        self.assertEqual(
-            body["format"],
-            ConditionBModelAnalysis.model_json_schema(),
-        )
-
-    def test_ollama_timeout_is_reported_as_model_unavailable(self):
-        with patch(
-            "app.ai.condition_b_eval.urllib.request.urlopen",
-            side_effect=TimeoutError(),
-        ):
-            with self.assertRaisesRegex(RuntimeError, "did not respond within 300 seconds"):
-                _generate_ollama_content(
-                    OLLAMA_MODELS[0],
-                    "system prompt",
-                    "scenario content",
-                )
-
-    def test_ollama_connection_error_explains_local_service_requirement(self):
-        with patch(
-            "app.ai.condition_b_eval.urllib.request.urlopen",
-            side_effect=URLError("connection refused"),
-        ):
-            with self.assertRaisesRegex(RuntimeError, "make sure Ollama is running"):
-                _generate_ollama_content(
-                    OLLAMA_MODELS[0],
-                    "system prompt",
-                    "scenario content",
-                )
-
     def test_openrouter_request_uses_cloud_endpoint_and_restricts_data_collection(self):
         response_body = json.dumps(
             {
@@ -245,6 +180,23 @@ class ConditionBEvaluationTests(unittest.TestCase):
 
         self.assertEqual(result.model, OPENROUTER_DEFAULT_MODEL)
         self.assertEqual(result.prompt_version, "condition-b-v4")
+        generate.assert_called_once()
+
+    def test_openrouter_model_selects_openrouter_provider_by_default(self):
+        with patch.dict(
+            "os.environ",
+            {"OPENROUTER_API_KEY": "test-key"},
+            clear=True,
+        ), patch(
+            "app.ai.condition_b_eval._generate_openrouter_content",
+            return_value=self.analysis.model_dump_json(),
+        ) as generate:
+            result = analyze_condition_b(
+                self.scenario,
+                model=OPENROUTER_DEFAULT_MODEL,
+            )
+
+        self.assertEqual(result.model, OPENROUTER_DEFAULT_MODEL)
         generate.assert_called_once()
 
     def test_openrouter_provider_requires_api_key(self):
@@ -304,7 +256,7 @@ class ConditionBEvaluationTests(unittest.TestCase):
 
     def test_interactive_model_command_selects_model_for_run(self):
         commands = iter(
-            ["/model", "2", "/run", "scenario.json", "result.json", "/quit"]
+            ["/model", "1", "/run", "scenario.json", "result.json", "/quit"]
         )
         prompts = []
         output = []
@@ -320,13 +272,13 @@ class ConditionBEvaluationTests(unittest.TestCase):
         run.assert_called_once_with(
             "scenario.json",
             "result.json",
-            model=AVAILABLE_MODELS[1],
+            model=AVAILABLE_MODELS[0],
         )
-        self.assertGreaterEqual(len(AVAILABLE_MODELS), 5)
-        self.assertTrue(any(AVAILABLE_MODELS[1] in line for line in output))
+        self.assertEqual(len(AVAILABLE_MODELS), 2)
+        self.assertTrue(any(AVAILABLE_MODELS[0] in line for line in output))
 
     def test_interactive_model_picker_reprompts_on_invalid_choice(self):
-        commands = iter(["/model", "0", "6", "1", "/quit"])
+        commands = iter(["/model", "0", "3", "1", "/quit"])
         prompts = []
         output = []
         run_interactive_cli(
@@ -334,18 +286,18 @@ class ConditionBEvaluationTests(unittest.TestCase):
             output_fn=output.append,
         )
 
-        self.assertTrue(any("Choose a number from 1 to 5" in line for line in output))
+        self.assertTrue(any("Choose a number from 1 to 2" in line for line in output))
 
     def test_cli_model_option_is_forwarded_to_runner(self):
         with patch(
             "app.ai.condition_b_eval.run_condition_b_evaluation"
         ) as run:
-            main(["scenario.json", "result.json", "--model", AVAILABLE_MODELS[2]])
+            main(["scenario.json", "result.json", "--model", AVAILABLE_MODELS[1]])
 
         run.assert_called_once_with(
             Path("scenario.json"),
             Path("result.json"),
-            model=AVAILABLE_MODELS[2],
+            model=AVAILABLE_MODELS[1],
         )
 
     def test_rejects_unknown_evidence_references(self):

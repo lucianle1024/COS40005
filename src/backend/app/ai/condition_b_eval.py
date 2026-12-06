@@ -16,21 +16,14 @@ from app.schemas.scenario import EvidenceRecord, ScenarioInput
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 OPENROUTER_DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-OLLAMA_MODELS = (
-    "qwen2.5:3b",
-    "llama3.2:3b",
-    "mistral:7b",
-    "deepseek-r1:7b",
-)
 AVAILABLE_MODELS = (
+    OPENROUTER_DEFAULT_MODEL,
     DEFAULT_MODEL,
-    *OLLAMA_MODELS,
 )
 PROMPT_VERSION = "condition-b-v4"
-OLLAMA_CONTEXT_SIZE = 32768
 PROVIDER_REQUEST_TIMEOUT_SECONDS = 300
 MAX_EVIDENCE_CHARS_PER_BATCH = 100000
-ConditionBProvider = Literal["openrouter", "ollama", "gemini"]
+ConditionBProvider = Literal["openrouter", "gemini"]
 
 IocType = Literal["ip", "domain", "md5", "sha1", "sha256"]
 Confidence = Literal["High", "Medium", "Low"]
@@ -92,63 +85,6 @@ def _create_client(api_key: str) -> ConditionBClient:
         api_key=api_key,
         http_options=types.HttpOptions(timeout=300000),
     )
-
-
-def _generate_ollama_content(
-    model: str,
-    system_prompt: str,
-    contents: str,
-    *,
-    schema: type[BaseModel] = ConditionBModelAnalysis,
-) -> str:
-    host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
-    request_body = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": contents},
-        ],
-        "stream": False,
-        "format": schema.model_json_schema(),
-        "options": {
-            "temperature": 0,
-            "num_ctx": OLLAMA_CONTEXT_SIZE,
-        },
-    }
-    request = urllib.request.Request(
-        f"{host}/api/chat",
-        data=json.dumps(request_body).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-
-    try:
-        with urllib.request.urlopen(
-            request,
-            timeout=PROVIDER_REQUEST_TIMEOUT_SECONDS,
-        ) as response:
-            response_data = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as error:
-        error_body = error.read().decode("utf-8", errors="replace")
-        raise RuntimeError(
-            f"Ollama request failed with HTTP {error.code}: {error_body}"
-        ) from error
-    except TimeoutError as error:
-        raise RuntimeError(
-            f"Ollama did not respond within {PROVIDER_REQUEST_TIMEOUT_SECONDS} seconds. "
-            "Try a smaller model or a smaller evidence set."
-        ) from error
-    except urllib.error.URLError as error:
-        raise RuntimeError(
-            f"Cannot connect to Ollama at {host}; make sure Ollama is running."
-        ) from error
-
-    if not isinstance(response_data, dict):
-        raise ValueError("Ollama returned an invalid response object.")
-    message = response_data.get("message")
-    if not isinstance(message, dict) or not isinstance(message.get("content"), str):
-        raise ValueError("Ollama response did not contain message content.")
-    return message["content"]
 
 
 def _generate_openrouter_content(
@@ -336,13 +272,6 @@ def _analyze_batch(
             api_key=api_key,
         )
         analysis = ConditionBModelAnalysis.model_validate_json(response_text)
-    elif provider == "ollama":
-        response_text = _generate_ollama_content(
-            model,
-            system_prompt,
-            contents,
-        )
-        analysis = ConditionBModelAnalysis.model_validate_json(response_text)
     else:
         if client is None:
             raise ValueError("Condition B model client is required for Gemini.")
@@ -418,10 +347,10 @@ def analyze_condition_b(
     """Analyze the shared scenario input and return a scoreable AI-only result."""
     selected_model = model or os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
     selected_provider = provider or (
-        "ollama" if selected_model in OLLAMA_MODELS else "gemini"
+        "openrouter"
+        if selected_model == OPENROUTER_DEFAULT_MODEL
+        else "gemini"
     )
-    if selected_provider == "ollama" and selected_model not in OLLAMA_MODELS:
-        raise ValueError("Condition B Ollama provider requires a supported local model.")
 
     if selected_provider == "gemini":
         api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")

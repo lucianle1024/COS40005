@@ -240,6 +240,16 @@ def test_backend_env_example_has_a_valid_provider_model_pair(monkeypatch):
     assert settings.condition_b_model == "nvidia/nemotron-3-ultra-550b-a55b:free"
 
 
+def test_settings_accept_gemini_for_condition_b(monkeypatch):
+    monkeypatch.setenv("SOC_CONDITION_B_PROVIDER", "gemini")
+    monkeypatch.setenv("SOC_CONDITION_B_MODEL", "gemini-3.5-flash-lite")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.condition_b_provider == "gemini"
+    assert settings.condition_b_model == "gemini-3.5-flash-lite"
+
+
 def test_concurrent_ai_completion_runs_the_model_once(tmp_path, monkeypatch):
     report = {
         "scenario_id": "case_01",
@@ -301,12 +311,11 @@ def test_concurrent_ai_completion_runs_the_model_once(tmp_path, monkeypatch):
     assert responses[1].json()["findings"] == report
 
 
-def test_condition_b_rejects_hosted_model_configuration(tmp_path, monkeypatch):
+def test_settings_reject_ollama_provider(monkeypatch):
     monkeypatch.setenv("SOC_CONDITION_B_PROVIDER", "ollama")
-    monkeypatch.setenv("SOC_CONDITION_B_MODEL", "gemini-3.5-flash-lite")
 
-    with pytest.raises(ValueError, match="Ollama models"):
-        create_app(tmp_path / "sessions.sqlite3")
+    with pytest.raises(ValueError):
+        Settings(_env_file=None)
 
 
 def test_advice_is_scoped_to_the_combined_session_and_its_case_records(tmp_path):
