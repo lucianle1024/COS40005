@@ -170,11 +170,14 @@ without arguments to use the interactive slash-command interface:
 ```
 
 In interactive mode, enter `/model` to choose OpenRouter's default model or
-Gemini `gemini-3.5-flash-lite`, `/run` to provide the scenario and output JSON
-paths, `/help` for commands, or `/quit` to exit. The selection lasts for that
+one of the listed OpenRouter free model IDs, or Gemini
+`gemini-3.5-flash-lite`; `/run` provides the scenario and output JSON paths,
+`/help` lists commands, and `/quit` exits. The selection lasts for that
 interactive session. OpenRouter requires `OPENROUTER_API_KEY`; Gemini requires
-`GEMINI_API_KEY` or `GOOGLE_API_KEY`. The connected app and standalone CLI both
-support these two providers.
+`GEMINI_API_KEY` or `GOOGLE_API_KEY`. Free OpenRouter models may still have no
+endpoint compatible with the backend's no-data-collection policy. The
+connected app's model is configured server-side with `SOC_CONDITION_B_MODEL`;
+the standalone CLI has an interactive model picker.
 
 The current prompt/schema is `condition-b-v4` and accepts `ip`, `domain`,
 `md5`, `sha1`, and `sha256` IOC types. The connected app batches large evidence

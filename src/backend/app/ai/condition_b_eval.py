@@ -15,9 +15,15 @@ from app.schemas.scenario import EvidenceRecord, ScenarioInput
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 OPENROUTER_DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+OPENROUTER_MODELS = (
+    OPENROUTER_DEFAULT_MODEL,
+    "google/gemma-4-31b-it:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "baidu/ernie-5.5-flash-preview:free",
+)
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 AVAILABLE_MODELS = (
-    OPENROUTER_DEFAULT_MODEL,
+    *OPENROUTER_MODELS,
     DEFAULT_MODEL,
 )
 PROMPT_VERSION = "condition-b-v4"
@@ -348,7 +354,7 @@ def analyze_condition_b(
     selected_model = model or os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
     selected_provider = provider or (
         "openrouter"
-        if selected_model == OPENROUTER_DEFAULT_MODEL
+        if selected_model in OPENROUTER_MODELS
         else "gemini"
     )
 
