@@ -14,12 +14,14 @@ Open localhost. If the backend is on another port, set `VITE_API_BASE_URL` befor
 
 ## Case selection
 
-- **Case 1** opens the connected Windows-event workbench. Human only allows investigation and findings. AI only runs the server-configured local Ollama model and displays its saved structured report; inference may take several minutes. Human + AI loads the configured advice (fixed rules by default) with links to matching Case 1 records. SQLite stores analyst findings and records evidence opens, advice exposures, review choices and successful report submissions. Save draft stores review choices and revision text with the session. Add to findings also copies a reviewed claim into the report.
+- **Connected sessions** support Cases 1, 2, and 3. Human-only findings save to the backend; AI-only runs the configured model; Human + AI loads advice for the selected case. Condition B defaults to OpenRouter and sends case evidence to the configured cloud provider. Use only with team approval; configure `OPENROUTER_API_KEY` in the backend, never in the frontend. Inference may take a long time and depends on provider availability and rate limits. Review choices stay in the open workspace.
+- For Case 1 Condition B, select **Run one-record Condition B smoke test** to check the connected session, model request, persisted report, and report display using only the first real evidence record. It is not a full-case investigation or research result; the regular Condition B option continues to use the full Case 1 dataset.
+- **Local case archives** let you choose Case 1, 2, or 3 on the case selection page, then open the matching `case_0N_data.7z`. The default password is prefilled. The browser decrypts the archive in a Web Worker, extracts only that case's evidence JSON, and keeps evidence and drafts local; it does not send archive contents to FastAPI. This path is human-only and does not include server advice or AI output.
 - **Phishing demo** opens the four-record fixture and supports all three demo modes. Its draft storage is browser-local.
 
 ## Connected findings
 
-Students choose a mode to open Case 1 and see the evidence. The mode stays fixed until submission. AI only submits its assessment automatically. Refreshing the same tab resumes the attempt. On desktop, scroll the evidence list independently of the selected record, and use the pagination controls to reach more records.
+Opening a connected case automatically starts or resumes that case and condition's session. Refreshing the same tab resumes the attempt. On desktop, scroll the evidence list independently of the selected record, and use the pagination controls to reach more records.
 
 Save draft stores partial findings in SQLite. Finalise findings requires written reasoning and a case citation, then saves and locks the report. A request failure or conflict leaves unsaved edits in the editor. If another tab has finalised the session, copy any unsaved text before reloading to see the server's version.
 

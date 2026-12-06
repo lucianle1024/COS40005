@@ -40,7 +40,11 @@ export function CaseHeader({
       {connected ? (
         <span>{{ human: 'Human only', ai: 'AI only', combined: 'Human + AI' }[mode]}</span>
       ) : (
-        <ModeSelector mode={mode} onChange={onModeChange} />
+        <ModeSelector
+          mode={mode}
+          onChange={onModeChange}
+          disableAiOnly={data.provenance === 'local-archive'}
+        />
       )}
       <div className="command-actions">
         {datasets && selectedDatasetId && onDatasetChange && (
@@ -55,7 +59,7 @@ export function CaseHeader({
           Case brief
         </button>
         <button type="button" className="command-button" onClick={onAbout}>
-          {connected ? 'About this case' : 'About this demo'}
+          {connected || data.provenance === 'local-archive' ? 'About this case' : 'About this demo'}
         </button>
       </div>
     </header>

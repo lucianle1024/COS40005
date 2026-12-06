@@ -1,21 +1,16 @@
-# Sprint 2 integration verification | 5 December 2026
+# Sprint 2 integration checks | 6 December 2026
 
-Nguyen Trong Tin Â· SCRUM-97â€“100, SCRUM-78 and SCRUM-61 Â· base 729fd3f
+SCRUM-78 and SCRUM-61 • Integration branch with main at 399a115
 
-## Connected workbench
+## Connected investigation
 
-A clean browser context used 350 synthetic records and a disposable SQLite database. Human only resumed the same attempt, kept advice hidden, preserved edits on a failed save and detected a second tab submitting first. Human + AI recovered after a failed advice request. The test followed references, rejected, accepted and revised a suggestion, saved the draft and reloaded the revision. Final submission locked the report. SQLite recorded evidence views, advice exposures, review events and two analyst submissions per complete A/C run.
+The browser opened Case 1 through React and FastAPI with 350 synthetic records and a disposable SQLite database. The Human only check resumed a session, kept advice hidden, recovered from a stalled save and protected local edits after another tab submitted. Human + AI retried an advice request, traced citations, reviewed suggestions, saved a revision and restored it on reload. The browser verified finalisation and read-only state. The API accepted interaction events.
 
-The AI-only check used a local HTTP fixture at the Ollama boundary. It verified the structured summary in the read-only workbench, server finalisation and mode locking. This verifies the application path only. It measures neither inference quality nor latency.
+The AI-only check used a synthetic report at the provider boundary. It verified server completion, read-only output and mode locking after reload. The separate live OpenRouter smoke test requires a configured key. This run makes no claim about live inference or participant outcomes.
 
-## Reproduction
+## Results and reproduction
 
-Use the connected CI workflow for the synthetic browser run. It starts the fixture, sets OLLAMA_HOST and SOC_TEST_CONDITION_B=1, and runs node src/frontend/scripts/check-connected.mjs. Without that flag the script exercises A and C only. Use a fresh test database.
-
-- Frontend directory â€” npm test (59 passed), npm run build and npm run format:check passed.
-- Backend directory in Docker with the approved Case 1 archive and CASE_PATH set â€” python -m pytest -q -p no:cacheprovider (54 passed).
-- Short /app container layout with the archive in tmpfs â€” python -m pytest -q tests/test_assessment.py tests/test_health.py tests/test_sessions.py (16 passed, a subset of the 54).
-
-The original fixed-depth path lookup could raise IndexError at import under /app. The loader now checks CASE_PATH first. Review validation uses the claims cached for the current session. No inference is repeated when a user saves a review.
-
-Scope excludes live model performance, Cases 2 and 3, scored participant trials and approval to recruit participants.
+- Frontend — 69 tests passed. npm run build and npm run format:check passed.
+- Backend — 71 tests and four subtests passed in Docker with the approved case_01_evidence.json extracted by name into temporary memory. Run python -m pytest -q -p no:cacheprovider from src/backend.
+- Browser — follow .github/workflows/connected-ci.yml with a fresh database and SOC_TEST_CONDITION_B=fixture. The test-only ASGI entry point is tests/browser_fixture.py. Production still uses app.main:app.
+- No critical defect was observed in these journeys. Full live-provider trials, participant testing and PR approval remain separate.

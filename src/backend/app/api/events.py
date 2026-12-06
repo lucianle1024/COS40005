@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.sessions import CASE_ID, CASE_VERSION, load_case
+from app.api.sessions import load_case
 from app.db.repositories import Sessions
 from app.db.telemetry import TelemetryStore
 
@@ -56,10 +56,11 @@ def create_router(database_path: Path) -> APIRouter:
             session = sessions.get(event.session_id)
         except KeyError:
             raise HTTPException(404, "Session not found.") from None
-        if (session["case_id"], session["case_version"]) != (CASE_ID, CASE_VERSION):
+        scenario = load_case(session["case_id"])
+        if session["case_version"] != scenario.version:
             raise HTTPException(422, "This case version does not support evidence recording.")
         if isinstance(event, EvidenceView):
-            if not any(record.id == event.metadata.evidence_id for record in load_case().evidence):
+            if not any(record.id == event.metadata.evidence_id for record in scenario.evidence):
                 raise HTTPException(422, "Evidence does not exist in this case version.")
         elif not any(claim["id"] == event.metadata.suggestion_id for claim in session["ai_advice"] or []):
             raise HTTPException(422, "Advice does not exist in this case version.")

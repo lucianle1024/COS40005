@@ -110,15 +110,19 @@ class ReportAdapterTests(unittest.TestCase):
         self.ai["prompt_version"] = "condition-b-v1"
         with self.assertRaisesRegex(ValueError, "cannot represent"): self.evaluate(self.ai, run_id="ai-demo")
 
-    def test_b_v2_supports_sha1(self):
+    def test_b_v2_v3_and_v4_support_sha1(self):
         self.truth["truth_iocs"].append({"type": "sha1", "value": "a"*40})
-        self.ai["reported_iocs"].append(
-            {"type": "sha1", "value": "a"*40, "evidence_ids": ["EVENT-1"]}
-        )
         self.write_truth()
-        result = self.evaluate(self.ai, run_id="ai-demo")
-        self.assertEqual(result["tp"], 2)
-        self.assertEqual(result["evidence_ids"], ["EVENT-1"])
+        for prompt_version in ("condition-b-v2", "condition-b-v3", "condition-b-v4"):
+            report = copy.deepcopy(self.ai)
+            report["prompt_version"] = prompt_version
+            report["reported_iocs"].append(
+                {"type": "sha1", "value": "a"*40, "evidence_ids": ["EVENT-1"]}
+            )
+            result = self.evaluate(report, run_id="ai-demo")
+            self.assertEqual(result["tp"], 2)
+            self.assertEqual(result["evidence_ids"], ["EVENT-1"])
+
 
     def test_a_sha1_coverage_rejected(self):
         self.truth["truth_iocs"].append({"type": "sha1", "value": "a"*40})

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { loadDemoCase } from './api/demo-provider';
 import type { InvestigationCase } from './api/generated';
+import { createDraft } from './state/investigation';
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -309,18 +310,89 @@ describe('investigation workspace', () => {
       expect(screen.getByRole('heading', { name: 'A suspicious invoice' })).toBeVisible(),
     );
   });
-  it('surfaces local Condition B failures instead of hiding the backend error', async () => {
+  it('labels the connected Condition B smoke test as one-record demo output', async () => {
+    const original = await loadDemoCase('case-01');
+    const data: InvestigationCase = {
+      ...original,
+      id: 'case_01_b_demo',
+      title: 'Case 1 Condition B smoke test (one record)',
+      evidence: original.evidence.slice(0, 1),
+    };
+    const draft = createDraft(data, 'ai');
+    draft.status = 'finalised';
+
+    render(
+      <App
+        connectedCaseId="case_01_b_demo"
+        initialMode="B"
+        loadConnectedCase={async () => ({
+          data,
+          draft,
+          hasFindings: true,
+          recordEvidenceView: async () => {},
+          recordAdviceShown: async () => {},
+          recordAdviceReview: async () => {},
+          startedAt: '2026-12-04T00:00:00Z',
+          save: async (nextDraft) => nextDraft,
+        })}
+      />,
+    );
+
+    expect(await screen.findByRole('note')).toHaveTextContent(
+      'only one Case 1 record was analyzed',
+    );
+    expect(screen.getByText('Condition B one-record smoke test')).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('Finalised on server');
+  });
+  it('labels the Case 2 Condition B smoke test with its case number', async () => {
+    const original = await loadDemoCase('case-01');
+    const data: InvestigationCase = {
+      ...original,
+      id: 'case_02_b_demo',
+      title: 'Case 2 Condition B smoke test (one record)',
+      evidence: original.evidence.slice(0, 1),
+    };
+    const draft = createDraft(data, 'ai');
+    draft.status = 'finalised';
+
+    render(
+      <App
+        connectedCaseId="case_02_b_demo"
+        initialMode="B"
+        loadConnectedCase={async () => ({
+          data,
+          draft,
+          hasFindings: true,
+          recordEvidenceView: async () => {},
+          recordAdviceShown: async () => {},
+          recordAdviceReview: async () => {},
+          startedAt: '2026-12-04T00:00:00Z',
+          save: async (nextDraft) => nextDraft,
+        })}
+      />,
+    );
+
+    expect(await screen.findByRole('note')).toHaveTextContent(
+      'only one Case 2 record was analyzed',
+    );
+    expect(screen.getByText('Condition B one-record smoke test')).toBeVisible();
+  });
+  it('surfaces the OpenRouter key setup error instead of hiding it', async () => {
     render(
       <App
         initialMode="B"
         loadConnectedCase={() =>
-          Promise.reject(new Error('Condition B model unavailable: Cannot connect to Ollama'))
+          Promise.reject(
+            new Error(
+              'Condition B model unavailable: OpenRouter is selected, but OPENROUTER_API_KEY is missing from the backend process environment. Set it for the backend and restart the server before retrying Condition B.',
+            ),
+          )
         }
       />,
     );
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Condition B model unavailable: Cannot connect to Ollama',
+      'OPENROUTER_API_KEY is missing from the backend process environment',
     );
   });
 });

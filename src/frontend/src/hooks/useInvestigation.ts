@@ -14,7 +14,11 @@ import type { InvestigationDraft, ReviewDecision, WorkflowMode } from '../state/
 export type CaseLoader = () => Promise<InvestigationCase>;
 type Notice = { kind: 'error' | 'info'; text: string } | null;
 
-export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: ConnectedCaseLoader) {
+export function useInvestigation(
+  loadCase: CaseLoader,
+  loadConnectedCase?: ConnectedCaseLoader,
+  initialMode?: 'A' | 'B' | 'C',
+) {
   const [connected, setConnected] = useState<Awaited<ReturnType<ConnectedCaseLoader>> | null>(null);
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
@@ -60,9 +64,14 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
           setNotice(null);
           return;
         }
-        const saved = loadDraft(result, 'combined');
+        const defaultMode = initialMode
+          ? ({ A: 'human', B: 'ai', C: 'combined' } as const)[initialMode]
+          : result.provenance === 'local-archive'
+            ? 'human'
+            : 'combined';
+        const saved = loadDraft(result, defaultMode);
         setData(result);
-        setDraft(saved.ok && saved.value ? saved.value : createDraft(result, 'combined'));
+        setDraft(saved.ok && saved.value ? saved.value : createDraft(result, defaultMode));
         setActiveId(result.evidence[0]?.id ?? '');
         setDirty(false);
         setSaveStatus(
@@ -86,7 +95,7 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
     return () => {
       cancelled = true;
     };
-  }, [loadCase, loadConnectedCase, attempt]);
+  }, [loadCase, loadConnectedCase, initialMode, attempt]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -158,6 +167,13 @@ export function useInvestigation(loadCase: CaseLoader, loadConnectedCase?: Conne
   }
   function requestMode(mode: WorkflowMode) {
     if (connected || !draft || mode === draft.mode) return;
+    if (data?.provenance === 'local-archive' && mode === 'ai') {
+      setNotice({
+        kind: 'info',
+        text: 'AI-only mode requires a connected session. Human + AI uses browser-local rule suggestions here.',
+      });
+      return;
+    }
     if (dirty) setPendingMode(mode);
     else switchMode(mode);
   }

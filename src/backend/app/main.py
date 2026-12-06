@@ -28,7 +28,7 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     application.include_router(health_router)
     application.include_router(investigations_router)
     session_database = database_path or Path(settings.session_database)
-    application.include_router(create_sessions_router(session_database, condition_b_model=settings.condition_b_model))
+    application.include_router(create_sessions_router(session_database, condition_b_provider=settings.condition_b_provider, condition_b_model=settings.condition_b_model))
     application.include_router(create_events_router(session_database))
     application.include_router(create_decisions_router(session_database))
     return application
