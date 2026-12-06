@@ -74,7 +74,9 @@ Scenario, version, mode and participant pseudonym are resolved from the **server
 ## Integration boundary and responsibilities
 
 - **Already implemented:** FastAPI session endpoints and SQLite session persistence; React saves drafts/final reports to those endpoints and displays advice in C.
-- **Not implemented on `main`:** `POST /events`, server-created `submit` telemetry, persisted AI suggestion decisions, and frontend event emission. The JSON examples illustrate the proposed contract, **not** successful API calls.
+- **SCRUM-100 implementation:** `POST /events` accepts evidence opens in A/C and advice exposures in C. Evidence and advice IDs are validated against the session's case version. A connected workbench records an exposure when the card enters view or the analyst explicitly reviews it.
+- `POST /decisions` receives `event_id`, `session_id`, `occurred_at_utc`, `elapsed_ms`, `ui_target`, `suggestion_id` and `decision`. It requires an earlier exposure in the same C session. Explicit review clicks are stored as `ai_suggestion_reviewed` in the event history and the latest choice is stored in `suggestion_decisions`. Revise maps to `modify`. Retrying the same event and payload leaves both records unchanged. Revision typing adds no events and revision text is excluded from telemetry.
+- Successful A/C finalisation writes the report and the server-generated `submit` event in the same transaction. Failed saves and Mode B completion produce no participant submission event. The client warns when it cannot confirm that a client action was recorded. Pause handling and research timing validation are still pending.
 - Tin: emit A/C UI events only when the corresponding action occurs, using the current session ID and stable evidence/advice identifiers.
 - Phi: validate and persist event requests, ensure server-side submit is tied to successful finalisation, and reject invalid conditions/replays.
 - Nhat: maintain versioned contract, SQLite event storage/migrations (SCRUM-103), tests and research measurement definitions.

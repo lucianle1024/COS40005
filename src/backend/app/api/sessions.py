@@ -21,7 +21,7 @@ from app.domain.rules import InvalidTransition
 from app.domain.types import Action, Mode
 from app.schemas.scenario import AdviceClaim, ScenarioInput
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
+REPO_ROOT = next((root for root in Path(__file__).resolve().parents if (root / "data/scenarios").is_dir()), Path(__file__).resolve().parents[2])
 CASE_ID = "case_01"
 CASE_VERSION = "1.0"
 CASE_B_DEMO_ID = "case_01_b_demo"
@@ -118,10 +118,86 @@ class OpenSession(BaseModel):
     attempt_key: UUID | None = None
 
 
+class AnalystReview(BaseModel):
+    decision: Literal["accept", "revise", "reject"]
+    revision: str = ""
+
+
 class Findings(BaseModel):
     classification: Literal["undetermined", "benign", "suspicious", "malicious"] = "undetermined"
     reasoning: str = ""
     evidence_ids: list[str] = Field(default_factory=list)
+    reviews: dict[str, AnalystReview] | None = None
+
+
+def load_case(case_id: str) -> ScenarioInput:
+    case_info = CASE_CATALOG.get(case_id)
+    if case_info is None:
+        raise HTTPException(404, "Case not found.")
+    is_case_one = case_id in {CASE_ID, CASE_B_DEMO_ID}
+    evidence_path = CASE_PATH if is_case_one else case_info["evidence_path"]
+    archive_path = CASE_ARCHIVE_PATH if is_case_one else case_info["archive_path"]
+    try:
+        if evidence_path.is_file():
+            contents = evidence_path.read_text(encoding="utf-8-sig")
+        elif archive_path.is_file():
+            result = subprocess.run(
+                [
+                    _seven_zip_executable(),
+                    "x",
+                    "-so",
+                    f"-p{CASE_ARCHIVE_PASSWORD}",
+                    str(archive_path),
+                    case_info["evidence_file"],
+                ],
+                check=True,
+                capture_output=True,
+                timeout=60,
+            )
+            contents = result.stdout.decode("utf-8-sig")
+        else:
+            raise FileNotFoundError(f"{case_id} evidence JSON and archive are both missing.")
+    except FileNotFoundError as error:
+        raise HTTPException(
+            503,
+            f"{case_id} evidence is unavailable: {error}",
+        ) from error
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as error:
+        raise HTTPException(
+            503,
+            f"{case_id} evidence is unavailable. Check the evidence archive, "
+            f"password, and 7-Zip installation. {error}",
+        ) from error
+    try:
+        records = json.loads(contents)
+    except json.JSONDecodeError:
+        records = [
+            json.loads(line) for line in contents.splitlines() if line.strip()
+        ]
+    if isinstance(records, dict) and isinstance(records.get("events"), list):
+        records = records["events"]
+    if not isinstance(records, list) or not all(isinstance(record, dict) for record in records):
+        raise HTTPException(503, f"{case_id} evidence must contain a JSON event array.")
+    evidence_limit = case_info.get("evidence_limit")
+    if evidence_limit is not None:
+        records = records[:evidence_limit]
+    return ScenarioInput(
+        id=case_id,
+        version=(
+            CASE_B_DEMO_VERSION
+            if case_id in {CASE_B_DEMO_ID, CASE_02_B_DEMO_ID}
+            else CASE_VERSION
+        ),
+        title=case_info["title"],
+        evidence=[
+            {
+                "id": str(record.get("EvidenceID") or f"EVENT-{index}"),
+                "type": "windows-event",
+                "text": json.dumps(record),
+            }
+            for index, record in enumerate(records, 1)
+        ],
+    )
 
 
 def create_router(
@@ -134,75 +210,6 @@ def create_router(
         raise ValueError("SOC_CONDITION_B_MODEL must contain a model ID.")
     router = APIRouter(prefix="/sessions", tags=["sessions"])
     store = Sessions(database_path)
-
-    def load_case(case_id: str) -> ScenarioInput:
-        case_info = CASE_CATALOG.get(case_id)
-        if case_info is None:
-            raise HTTPException(404, "Case not found.")
-        is_case_one = case_id in {CASE_ID, CASE_B_DEMO_ID}
-        evidence_path = CASE_PATH if is_case_one else case_info["evidence_path"]
-        archive_path = CASE_ARCHIVE_PATH if is_case_one else case_info["archive_path"]
-        try:
-            if evidence_path.is_file():
-                contents = evidence_path.read_text(encoding="utf-8-sig")
-            elif archive_path.is_file():
-                result = subprocess.run(
-                    [
-                        _seven_zip_executable(),
-                        "x",
-                        "-so",
-                        f"-p{CASE_ARCHIVE_PASSWORD}",
-                        str(archive_path),
-                        case_info["evidence_file"],
-                    ],
-                    check=True,
-                    capture_output=True,
-                    timeout=60,
-                )
-                contents = result.stdout.decode("utf-8-sig")
-            else:
-                raise FileNotFoundError(f"{case_id} evidence JSON and archive are both missing.")
-        except FileNotFoundError as error:
-            raise HTTPException(
-                503,
-                f"{case_id} evidence is unavailable: {error}",
-            ) from error
-        except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as error:
-            raise HTTPException(
-                503,
-                f"{case_id} evidence is unavailable. Check the evidence archive, "
-                f"password, and 7-Zip installation. {error}",
-            ) from error
-        try:
-            records = json.loads(contents)
-        except json.JSONDecodeError:
-            records = [
-                json.loads(line) for line in contents.splitlines() if line.strip()
-            ]
-        if isinstance(records, dict) and isinstance(records.get("events"), list):
-            records = records["events"]
-        if not isinstance(records, list) or not all(isinstance(record, dict) for record in records):
-            raise HTTPException(503, f"{case_id} evidence must contain a JSON event array.")
-        evidence_limit = case_info.get("evidence_limit")
-        if evidence_limit is not None:
-            records = records[:evidence_limit]
-        return ScenarioInput(
-            id=case_id,
-            version=(
-                CASE_B_DEMO_VERSION
-                if case_id in {CASE_B_DEMO_ID, CASE_02_B_DEMO_ID}
-                else CASE_VERSION
-            ),
-            title=case_info["title"],
-            evidence=[
-                {
-                    "id": str(record.get("EvidenceID") or f"EVENT-{index}"),
-                    "type": "windows-event",
-                    "text": json.dumps(record),
-                }
-                for index, record in enumerate(records, 1)
-            ],
-        )
 
     @router.get("/case-01")
     def get_case_one():
@@ -250,11 +257,16 @@ def create_router(
     def save_findings(session_id: str, findings: Findings, action: Action):
         session = get_session(session_id)
         valid_ids = {record.id for record in load_case(session["case_id"]).evidence}
+        if findings.reviews:
+            if session["mode"] != Mode.COMBINED.value:
+                raise HTTPException(403, "Reviews require a Human + AI session.")
+            if set(findings.reviews) - {claim["id"] for claim in session["ai_advice"] or []}:
+                raise HTTPException(422, "Unknown advice claim for this case.")
         if set(findings.evidence_ids) - valid_ids:
             raise HTTPException(422, "A citation does not exist in this case version.")
         if action is Action.FINALISE and (not findings.reasoning.strip() or not findings.evidence_ids):
             raise HTTPException(422, "Final findings require reasoning and at least one citation.")
-        return apply(session_id, action, findings.model_dump())
+        return apply(session_id, action, findings.model_dump(exclude_none=True))
 
     @router.post("/{session_id}/draft")
     def save_draft(session_id: str, findings: Findings):

@@ -31,7 +31,6 @@ source .venv/bin/activate
 python -m pip install -e ".[dev]" -c constraints.txt
 ```
 
-This is a local development build. Case 1 Human + AI serves fixed-rule claims from `GET /sessions/{session_id}/advice`. The route is limited to Human + AI sessions. Individual review decisions are held in the React workspace. Participant access control and telemetry API integration remain outside this increment.
 
 From `src/backend`, start the FastAPI development server:
 
@@ -75,9 +74,9 @@ The session API provides these behaviors:
 - `POST /sessions` opens an attempt and records its start time. Repeating the same attempt key, case version, and mode resumes that attempt.
 - `GET /sessions/{id}` returns saved state. Draft and finalise routes save human findings. Finalisation requires reasoning and a case citation; subsequent writes return a conflict.
 - `POST /sessions/{id}/complete-ai` runs the configured Condition B provider for an active AI-only session and saves its structured report. `POST /investigate` remains a separate fixed-rule prototype.
-- In Condition C, `GET /sessions/{session_id}/advice` serves advice for that session's selected case. This route is limited to Human + AI sessions. Individual review decisions are held in the React workspace.
+- In Condition C, `GET /sessions/{session_id}/advice` serves advice for that session's selected case. This route is limited to Human + AI sessions. Saving findings persists review decisions and revisions in SQLite. The workbench also records evidence views and review events through the API.
 
-This is a local development build. Participant access control and telemetry are outside this increment. Automated tests prove code-level support for the behaviors they exercise, but do not measure participant performance or establish research outcomes. Participant testing requires session records and telemetry so that participant actions and investigation outcomes can be analyzed using the evaluation metrics.
+This is a local development build. Participant access control, active-time validation and participant testing remain pending.
 
 `SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. The connected app defaults to `SOC_CONDITION_B_PROVIDER=openrouter` and `SOC_CONDITION_B_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free`. OpenRouter and Gemini are the supported cloud providers; the OpenRouter pair is the default in `.env.example`, with Gemini documented there as an alternative. OpenRouter free-model availability and rate limits can change, and a provider failure may require restarting the analysis. Condition B evidence is sent to the configured provider; obtain team approval before using real case data with a cloud provider. Use the one-record Case 1 B smoke test to check the connected flow; it does not replace full-case analysis. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
 

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { InvestigationCase } from '../api/generated';
 import type { InvestigationDraft, ReviewDecision } from '../state/investigation';
 import { SourceLinks } from './SourceLinks';
@@ -9,7 +10,8 @@ interface Props {
   busy?: boolean;
   draft: InvestigationDraft;
   onInspect: (id: string) => void;
-  onReview: (id: string, decision: ReviewDecision, revision?: string) => void;
+  onReview: (id: string, decision: ReviewDecision, revision?: string, record?: boolean) => void;
+  onShown?: (id: string) => void;
   onAdd: (id: string) => void;
 }
 export function AdvicePanel({
@@ -17,14 +19,30 @@ export function AdvicePanel({
   draft,
   onInspect,
   onReview,
+  onShown,
   onAdd,
   compact = false,
   connected = false,
   busy = false,
 }: Props) {
   const readOnly = busy || draft.status === 'finalised';
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!panel.current || !onShown || readOnly || !globalThis.IntersectionObserver) return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const id = entry.target.getAttribute('data-advice-id');
+        if (entry.isIntersecting && id) {
+          onShown(id);
+          observer.unobserve(entry.target);
+        }
+      }
+    });
+    panel.current.querySelectorAll('[data-advice-id]').forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, [data.advice, onShown, readOnly]);
   return (
-    <section className="panel advice-panel" aria-labelledby="advice-title">
+    <section ref={panel} className="panel advice-panel" aria-labelledby="advice-title">
       <div className="panel-heading">
         <div>
           <span className="step-number">02</span>
@@ -42,7 +60,7 @@ export function AdvicePanel({
           </p>
         ) : connected ? (
           <p className="demo-note">
-            Fixed-rule advice. Review choices stay in this workspace until you close or reload it.
+            Fixed-rule advice. Save draft to keep your review choices and revision text.
           </p>
         ) : compact ? (
           <p className="demo-note">Sample AI advice</p>
@@ -58,7 +76,12 @@ export function AdvicePanel({
         {data.advice.map((item) => {
           const review = draft.reviews[item.id];
           return (
-            <article className="advice-card" key={item.id} aria-label={item.title}>
+            <article
+              className="advice-card"
+              key={item.id}
+              aria-label={item.title}
+              data-advice-id={item.id}
+            >
               <h3>{item.title}</h3>
               <div className="advice-meta">
                 <span className="mono">{item.id}</span>
@@ -103,7 +126,7 @@ export function AdvicePanel({
                     rows={3}
                     disabled={readOnly}
                     value={review.revision}
-                    onChange={(event) => onReview(item.id, 'revise', event.target.value)}
+                    onChange={(event) => onReview(item.id, 'revise', event.target.value, false)}
                     placeholder="Explain what you would change and why."
                   />
                 </label>

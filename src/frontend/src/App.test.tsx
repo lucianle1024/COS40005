@@ -329,6 +329,9 @@ describe('investigation workspace', () => {
           data,
           draft,
           hasFindings: true,
+          recordEvidenceView: async () => {},
+          recordAdviceShown: async () => {},
+          recordAdviceReview: async () => {},
           startedAt: '2026-12-04T00:00:00Z',
           save: async (nextDraft) => nextDraft,
         })}
@@ -360,6 +363,9 @@ describe('investigation workspace', () => {
           data,
           draft,
           hasFindings: true,
+          recordEvidenceView: async () => {},
+          recordAdviceShown: async () => {},
+          recordAdviceReview: async () => {},
           startedAt: '2026-12-04T00:00:00Z',
           save: async (nextDraft) => nextDraft,
         })}

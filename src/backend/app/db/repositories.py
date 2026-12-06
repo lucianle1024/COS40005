@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
+from app.db.telemetry import TelemetryStore
 from app.domain.rules import transition
 from app.domain.types import Action, Mode, SessionStatus
 
@@ -66,10 +67,14 @@ class Sessions:
             return self._get(db, session_id)
 
     def apply(self, session_id: str, action: Action, findings):
+        if action is Action.FINALISE:
+            TelemetryStore(self.path)
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             session = self._get(db, session_id)
             status = transition(SessionStatus(session["status"]), Mode(session["mode"]), action)
+            if session["findings"] and "reviews" in session["findings"] and "reviews" not in findings:
+                findings = {**findings, "reviews": session["findings"]["reviews"]}
             session.update(
                 status=status.value,
                 findings=findings,
@@ -79,6 +84,8 @@ class Sessions:
             db.execute("""UPDATE investigation_sessions
                 SET status = ?, findings = ?, completed_at = ? WHERE id = ?""",
                 (session["status"], json.dumps(findings), session["completed_at"], session_id))
+            if action is Action.FINALISE:
+                TelemetryStore.record_submission(db, session)
             return session
 
     @staticmethod

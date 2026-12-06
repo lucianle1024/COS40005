@@ -76,7 +76,8 @@ jobs:
             (cd src/backend && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8000) &
           else
             unset OPENROUTER_API_KEY
-            (cd src/backend && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8000) &
+            export SOC_TEST_CONDITION_B=fixture
+            (cd src/backend && exec python -m uvicorn --app-dir tests browser_fixture:app --host 127.0.0.1 --port 8000) &
           fi
           backend=$!
           unset OPENROUTER_API_KEY

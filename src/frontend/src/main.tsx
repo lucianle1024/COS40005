@@ -5,7 +5,7 @@ import App from './App';
 import { loadLocalCaseArchive, LOCAL_CASES } from './api/case-archive';
 import type { LocalCaseId } from './api/case-archive';
 import type { InvestigationCase } from './api/generated';
-import { openConnectedCase } from './api/sessions';
+import { activeCaseSessionKey, openConnectedCase } from './api/sessions';
 import './styles.css';
 const params = new URLSearchParams(window.location.search);
 const modeParam = params.get('mode');
@@ -19,10 +19,11 @@ const connectedCaseId =
     ? (selectedCase as LocalCaseId)
     : undefined);
 const loadConnectedCase = connectedCaseId
-  ? () => openConnectedCase(connectedCaseId, mode)
+  ? () => openConnectedCase(connectedCaseId, mode, params.get('session'))
   : undefined;
 
 function CaseSelection() {
+  const activeId = sessionStorage.getItem(activeCaseSessionKey);
   const [localCase, setLocalCase] = useState<InvestigationCase | null>(null);
   const [selectedLocalCaseId, setSelectedLocalCaseId] = useState<LocalCaseId>('case_01');
   const [source, setSource] = useState<'local' | 'connected'>('local');
@@ -68,6 +69,9 @@ function CaseSelection() {
     <main className="case-selection">
       <p className="case-selection-unit">COS40005</p>
       <h1>Choose an investigation</h1>
+      {activeId && (
+        <a href={'?case=case_01&session=' + encodeURIComponent(activeId)}>Resume investigation</a>
+      )}
       <section className="panel case-option" aria-labelledby="investigation-title">
         <h2 id="investigation-title">Investigation setup</h2>
         <form className="local-archive-form" onSubmit={submitInvestigation}>

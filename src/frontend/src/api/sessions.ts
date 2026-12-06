@@ -2,7 +2,7 @@ import { validateAdvice } from './case-validator';
 import { apiBaseUrl } from './health';
 import type { AdviceItem, InvestigationCase } from './generated';
 import { createDraft } from '../state/investigation';
-import type { InvestigationDraft, WorkflowMode } from '../state/investigation';
+import type { InvestigationDraft, ReviewDecision, WorkflowMode } from '../state/investigation';
 
 type Mode = 'A' | 'B' | 'C';
 type CaseInput = {
@@ -16,6 +16,7 @@ type Findings = {
   classification: InvestigationDraft['classification'];
   reasoning: string;
   evidence_ids: string[];
+  reviews?: InvestigationDraft['reviews'];
 };
 type Assessment = {
   label: InvestigationDraft['classification'];
@@ -51,6 +52,7 @@ type AdviceEnvelope = {
   metadata: { model: string; prompt_version: string; latency_ms: number };
 };
 type Session = {
+  case_id: string;
   id: string;
   mode: Mode;
   status: InvestigationDraft['status'] | 'active';
@@ -70,6 +72,7 @@ class SessionConflictError extends Error {
 }
 
 const workflow: Record<Mode, WorkflowMode> = { A: 'human', B: 'ai', C: 'combined' };
+export const activeCaseSessionKey = 'cos40005.case-one.active-session';
 
 async function request<T>(path: string, body?: object, timeoutMs = 10000): Promise<T> {
   const signal = AbortSignal.timeout(timeoutMs);
@@ -117,6 +120,7 @@ function restoreDraft(data: InvestigationCase, session: Session): InvestigationD
     draft.classification = findings.classification;
     draft.reasoning = findings.reasoning;
     draft.evidenceIds = findings.evidence_ids;
+    draft.reviews = findings.reviews ?? {};
   }
   if (session.status === 'finalised') {
     draft.status = 'finalised';
@@ -125,7 +129,18 @@ function restoreDraft(data: InvestigationCase, session: Session): InvestigationD
   return draft;
 }
 
-export async function openConnectedCase(caseId: string, mode: Mode) {
+export async function openConnectedCase(
+  caseId: string,
+  mode: Mode,
+  sessionId: string | null = null,
+) {
+  if (caseId === 'case_01') sessionId ??= sessionStorage.getItem(activeCaseSessionKey);
+  if (sessionId !== null && !/^[0-9a-f]{32}$/.test(sessionId)) {
+    throw new Error('Invalid session identifier.');
+  }
+  const restored = sessionId ? await request<Session>('/sessions/' + sessionId) : null;
+  if (restored) mode = restored.mode;
+  if (restored && restored.case_id !== caseId) throw new Error('Session belongs to another case.');
   const casePath =
     caseId === 'case_01'
       ? '/sessions/case-01'
@@ -139,12 +154,18 @@ export async function openConnectedCase(caseId: string, mode: Mode) {
     attemptKey = crypto.randomUUID();
     sessionStorage.setItem(key, attemptKey);
   }
-  let session = await request<Session>('/sessions', {
-    case_id: input.id,
-    case_version: input.version,
-    mode,
-    attempt_key: attemptKey,
-  });
+  let session =
+    restored ??
+    (await request<Session>('/sessions', {
+      case_id: input.id,
+      case_version: input.version,
+      mode,
+      attempt_key: attemptKey,
+    }));
+  const sessionUrl = new URL(window.location.href);
+  sessionUrl.searchParams.delete('mode');
+  sessionUrl.searchParams.set('session', session.id);
+  window.history.replaceState(null, '', sessionUrl);
   if (mode === 'B' && session.status === 'active') {
     try {
       session = await request<Session>(
@@ -173,6 +194,13 @@ export async function openConnectedCase(caseId: string, mode: Mode) {
     }
   }
   const path = '/sessions/' + session.id;
+  if (session.status === 'active') {
+    if (caseId === 'case_01') sessionStorage.setItem(activeCaseSessionKey, session.id);
+  } else {
+    if (sessionStorage.getItem(activeCaseSessionKey) === session.id)
+      sessionStorage.removeItem(activeCaseSessionKey);
+    sessionStorage.removeItem(key);
+  }
   const advice =
     mode === 'C'
       ? validateAdvice(
@@ -273,19 +301,90 @@ export async function openConnectedCase(caseId: string, mode: Mode) {
         }
       : undefined,
   };
+  function eventFields(target: string) {
+    const openedAt = new Date();
+    return {
+      event_id: crypto.randomUUID(),
+      session_id: session.id,
+      occurred_at_utc: openedAt.toISOString(),
+      elapsed_ms: Math.max(0, openedAt.getTime() - Date.parse(session.started_at)),
+      ui_target: target,
+    };
+  }
+  const pending = new Set<Promise<unknown>>();
+  function track<T>(work: Promise<T>): Promise<T> {
+    const tracked = work.finally(() => pending.delete(tracked));
+    pending.add(tracked);
+    return tracked;
+  }
+  const exposures = new Map<
+    string,
+    {
+      fields: ReturnType<typeof eventFields>;
+      delivery?: Promise<unknown>;
+    }
+  >();
+  function recordAdviceShown(id: string) {
+    const exposure = exposures.get(id) ?? { fields: eventFields('advice:' + id) };
+    exposures.set(id, exposure);
+    exposure.delivery ??= track(
+      request('/events', {
+        ...exposure.fields,
+        event_type: 'ai_suggestion_shown',
+        metadata: { suggestion_id: id },
+      }).catch((error: unknown) => {
+        exposure.delivery = undefined;
+        throw error;
+      }),
+    );
+    return exposure.delivery;
+  }
+  let lastReview = Promise.resolve();
   return {
     data,
     draft: restoreDraft(data, session),
     hasFindings: session.findings !== null,
     startedAt: session.started_at,
+    recordEvidenceView(id: string) {
+      return track(
+        request('/events', {
+          ...eventFields('evidence:' + id),
+          event_type: 'evidence_view',
+          metadata: { evidence_id: id },
+        }),
+      );
+    },
+    recordAdviceShown,
+    recordAdviceReview(id: string, decision: ReviewDecision) {
+      const shown = recordAdviceShown(id);
+      const payload = {
+        ...eventFields('advice:' + id),
+        suggestion_id: id,
+        decision: decision === 'revise' ? 'modify' : decision,
+      };
+      const delivery = track(
+        Promise.allSettled([lastReview, shown]).then(async ([, exposure]) => {
+          if (exposure.status === 'rejected') throw exposure.reason;
+          await request('/decisions', payload);
+        }),
+      );
+      lastReview = delivery.catch(() => {});
+      return delivery;
+    },
     async save(draft: InvestigationDraft): Promise<InvestigationDraft> {
       const final = draft.status === 'finalised';
+      if (final) await Promise.allSettled(pending);
       const result = await request<Session>(path + (final ? '/finalise' : '/draft'), {
         classification: draft.classification,
         reasoning: draft.reasoning,
         evidence_ids: draft.evidenceIds,
+        ...(mode === 'C' && { reviews: draft.reviews }),
       });
-      return { ...restoreDraft(data, result), reviews: draft.reviews };
+      if (final && sessionStorage.getItem(activeCaseSessionKey) === session.id) {
+        sessionStorage.removeItem(activeCaseSessionKey);
+        sessionStorage.removeItem(key);
+      }
+      return restoreDraft(data, result);
     },
   };
 }
