@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from app.ai.condition_b_eval import (
     AVAILABLE_MODELS,
+    OPENROUTER_MODELS,
     OPENROUTER_DEFAULT_MODEL,
     ConditionBModelAnalysis,
     ConditionBResult,
@@ -183,21 +184,19 @@ class ConditionBEvaluationTests(unittest.TestCase):
         generate.assert_called_once()
 
     def test_openrouter_model_selects_openrouter_provider_by_default(self):
-        with patch.dict(
-            "os.environ",
-            {"OPENROUTER_API_KEY": "test-key"},
-            clear=True,
-        ), patch(
-            "app.ai.condition_b_eval._generate_openrouter_content",
-            return_value=self.analysis.model_dump_json(),
-        ) as generate:
-            result = analyze_condition_b(
-                self.scenario,
-                model=OPENROUTER_DEFAULT_MODEL,
-            )
+        for model in OPENROUTER_MODELS:
+            with self.subTest(model=model), patch.dict(
+                "os.environ",
+                {"OPENROUTER_API_KEY": "test-key"},
+                clear=True,
+            ), patch(
+                "app.ai.condition_b_eval._generate_openrouter_content",
+                return_value=self.analysis.model_dump_json(),
+            ) as generate:
+                result = analyze_condition_b(self.scenario, model=model)
 
-        self.assertEqual(result.model, OPENROUTER_DEFAULT_MODEL)
-        generate.assert_called_once()
+            self.assertEqual(result.model, model)
+            generate.assert_called_once()
 
     def test_openrouter_provider_requires_api_key(self):
         with patch.dict("os.environ", {}, clear=True):
@@ -274,7 +273,7 @@ class ConditionBEvaluationTests(unittest.TestCase):
             "result.json",
             model=AVAILABLE_MODELS[0],
         )
-        self.assertEqual(len(AVAILABLE_MODELS), 2)
+        self.assertEqual(len(AVAILABLE_MODELS), 5)
         self.assertTrue(any(AVAILABLE_MODELS[0] in line for line in output))
 
     def test_interactive_model_picker_reprompts_on_invalid_choice(self):
@@ -286,18 +285,18 @@ class ConditionBEvaluationTests(unittest.TestCase):
             output_fn=output.append,
         )
 
-        self.assertTrue(any("Choose a number from 1 to 2" in line for line in output))
+        self.assertTrue(any("Choose a number from 1 to 5" in line for line in output))
 
     def test_cli_model_option_is_forwarded_to_runner(self):
         with patch(
             "app.ai.condition_b_eval.run_condition_b_evaluation"
         ) as run:
-            main(["scenario.json", "result.json", "--model", AVAILABLE_MODELS[1]])
+            main(["scenario.json", "result.json", "--model", AVAILABLE_MODELS[-1]])
 
         run.assert_called_once_with(
             Path("scenario.json"),
             Path("result.json"),
-            model=AVAILABLE_MODELS[1],
+            model=AVAILABLE_MODELS[-1],
         )
 
     def test_rejects_unknown_evidence_references(self):
