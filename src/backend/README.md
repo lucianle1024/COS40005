@@ -4,7 +4,7 @@
 The backend includes a deterministic fixed-rule `POST /investigate` prototype,
 session routes for Conditions A/B/C, and a configurable AI provider for
 Condition B. The connected app defaults to OpenRouter; the standalone
-evaluation CLI also supports local Ollama and Gemini. Research scoring and
+evaluation CLI also supports OpenRouter and Gemini. Research scoring and
 participant study contracts remain under review.
 
 
@@ -82,11 +82,13 @@ The session API provides these behaviors:
 
 This is a local development build. Participant access control and telemetry are outside this increment. Automated tests prove code-level support for the behaviors they exercise, but do not measure participant performance or establish research outcomes. Participant testing requires session records and telemetry so that participant actions and investigation outcomes can be analyzed using the evaluation metrics.
 
-`SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. The connected app defaults to `SOC_CONDITION_B_PROVIDER=openrouter` and `SOC_CONDITION_B_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free`. The matching settings in `.env.example` keep the provider/model pair valid; the Ollama alternative is documented there as a pair. OpenRouter free-model availability and rate limits can change, and a provider failure may require restarting the analysis. Condition B evidence is sent to the configured provider; obtain team approval before using real case data with a cloud provider. Use the one-record Case 1 B smoke test to check the connected flow; it does not replace full-case analysis. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
+`SOC_SESSION_DATABASE` overrides the default `investigation-sessions.sqlite3` in the backend working directory. The connected app defaults to `SOC_CONDITION_B_PROVIDER=openrouter` and `SOC_CONDITION_B_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free`. OpenRouter and Gemini are the supported cloud providers; the OpenRouter pair is the default in `.env.example`, with Gemini documented there as an alternative. OpenRouter free-model availability and rate limits can change, and a provider failure may require restarting the analysis. Condition B evidence is sent to the configured provider; obtain team approval before using real case data with a cloud provider. Use the one-record Case 1 B smoke test to check the connected flow; it does not replace full-case analysis. Tests that need a database use a temporary SQLite database; use a separate database for any manual testing.
 
 ### OpenRouter key setup and ownership
 
 The backend reads `OPENROUTER_API_KEY` from the backend process environment. If OpenRouter is selected and the key is missing, Condition B returns a setup error; set the key and restart the backend before retrying. Do not put the key in `.env`, `.env.example`, source code, frontend variables, or browser assets.
+
+To use Gemini in the connected app, set `SOC_CONDITION_B_PROVIDER=gemini` and `SOC_CONDITION_B_MODEL=gemini-3.5-flash-lite` in the backend `.env` file, then provide `GEMINI_API_KEY` in the backend process environment. The backend also accepts `GOOGLE_API_KEY`. Install the backend's `evaluation` extra if the Google GenAI SDK is not already installed.
 
 From `src/backend`, securely enter a local key in PowerShell and start the backend in the same terminal:
 
@@ -167,24 +169,12 @@ without arguments to use the interactive slash-command interface:
 .\.venv\Scripts\python.exe -m app.ai.condition_b_eval
 ```
 
-In interactive mode, enter `/model` to choose one of the listed models,
-`/run` to provide the scenario and output JSON paths, `/help` for commands, or
-`/quit` to exit. The selection lasts for that interactive session. The menu
-contains Gemini `gemini-3.5-flash-lite` and four local Ollama models:
-`qwen2.5:3b`, `llama3.2:3b`, `mistral:7b`, and `deepseek-r1:7b`.
-
-Install and start [Ollama](https://ollama.com/download), then download the
-selected local model. For the default local option:
-
-```powershell
-ollama pull qwen2.5:3b
-```
-
-Ollama's local API defaults to `http://127.0.0.1:11434`; set `OLLAMA_HOST` if
-using another address. The standalone CLI defaults to Gemini; selecting one of
-the Ollama models uses local disk space and hardware. Gemini sends data to
-Google's API and requires `GEMINI_API_KEY` or `GOOGLE_API_KEY`. The connected
-app's OpenRouter configuration is separate from the CLI model menu.
+In interactive mode, enter `/model` to choose OpenRouter's default model or
+Gemini `gemini-3.5-flash-lite`, `/run` to provide the scenario and output JSON
+paths, `/help` for commands, or `/quit` to exit. The selection lasts for that
+interactive session. OpenRouter requires `OPENROUTER_API_KEY`; Gemini requires
+`GEMINI_API_KEY` or `GOOGLE_API_KEY`. The connected app and standalone CLI both
+support these two providers.
 
 The current prompt/schema is `condition-b-v4` and accepts `ip`, `domain`,
 `md5`, `sha1`, and `sha256` IOC types. The connected app batches large evidence

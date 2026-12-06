@@ -12,7 +12,6 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.ai.condition_b_eval import (
-    OLLAMA_MODELS,
     ConditionBProvider,
     analyze_condition_b,
 )
@@ -123,13 +122,8 @@ def create_router(
     condition_b_provider: ConditionBProvider,
     condition_b_model: str,
 ) -> APIRouter:
-    if condition_b_provider == "ollama" and condition_b_model not in OLLAMA_MODELS:
-        raise ValueError(
-            "SOC_CONDITION_B_MODEL must be one of the configured local Ollama models "
-            "when SOC_CONDITION_B_PROVIDER=ollama."
-        )
-    if condition_b_provider == "openrouter" and not condition_b_model.strip():
-        raise ValueError("SOC_CONDITION_B_MODEL must contain an OpenRouter model ID.")
+    if not condition_b_model.strip():
+        raise ValueError("SOC_CONDITION_B_MODEL must contain a model ID.")
     router = APIRouter(prefix="/sessions", tags=["sessions"])
     store = Sessions(database_path)
 
